@@ -1,6 +1,7 @@
 import type { Circuit } from "./circuit.js";
 import { wiring } from "./digital.js";
 import { advancePair } from "./pair.js";
+import { isMemory } from "./memory.js";
 import { packagePins, type IC } from "./packages.js";
 
 // Keep the controls available while the learner repairs a wire.
@@ -46,6 +47,7 @@ function clockChain(circuit: Circuit) {
     const terminal = (n: number) => net(chip.id + "." + n);
     if (chip.chip === "74LS173A" && (terminal(1) === power || terminal(2) === power)) continue;
     if (chip.chip === "74LS245" && (terminal(19) === power || terminal(1) === (pin.number < 10 ? power : ground))) continue;
+    if (isMemory(chip.chip) && (terminal(9) === power || terminal(10) === power || terminal(11) === ground)) continue;
     if (pin.role === "output" || pin.role === "io") drive(chip.id + "." + pin.number);
   }
 

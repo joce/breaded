@@ -37,6 +37,9 @@ Open [8-bit register and bus](docs/bus.md) to follow a byte through two
 adders. Trigger on a clock edge, read the pins in binary or hex, then
 compare the bus with the signal each chip is driving.
 
+[Copy a byte into RAM](docs/memory.md) from a programmable EEPROM.
+Inspect the data wires, try write protection and keep a binary or hex image.
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run

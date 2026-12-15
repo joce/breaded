@@ -5,6 +5,7 @@ import { capture, Edge, matches, readWord, signals, transition, words } from "./
 import { Device, type Circuit, type Report } from "./circuit.js";
 import { logicTrace, type LogicFrame } from "./digital.js";
 import { isDataPart, isDisplay, isPair, ls00Gates, packagePins, partNumber, type IC } from "./packages.js";
+import { isMemory } from "./memory.js";
 import { capacitorVoltage, timing, type Timer } from "./timer.js";
 import { sevenSegment } from "./segment-art.js";
 
@@ -55,7 +56,8 @@ const duration = (ns: number) => ns >= 1000 * ms ? ns / 1e9 + " s" : ns >= ms ? 
   : ns >= 1000 ? ns / 1000 + " µs" : ns + " ns";
 const hasTimer = (c: Circuit) => c.parts.some(p => p.kind === "ic" && p.chip === "NE555");
 const hasPairs = (c: Circuit) => c.parts.some(p => p.kind === "ic" && isPair(p.chip));
-const hasBus = (c: Circuit) => c.parts.some(p => p.kind === "ic" && isDataPart(p.chip));
+const hasWords = (chip: IC["chip"]) => isDataPart(chip) || isMemory(chip);
+const hasBus = (c: Circuit) => c.parts.some(p => p.kind === "ic" && hasWords(p.chip));
 
 function sweep({ target, count, bounce, debounce, until }: State) {
   const manual = target ? { target, bounce, debounce, presses: Array.from({ length: count }, (_, i) => ms + i * slot) } : undefined;
@@ -186,6 +188,7 @@ function display(h: H, circuit: Circuit, state: State) {
   const timed = clocks.length || hasPairs(circuit);
   const groups = chips.filter(p => p.chip !== "NE555").flatMap(p => {
     const pin = (n: number) => p.id + "." + n;
+    if (isMemory(p.chip)) return [...words(p), { label: p.id + " · Controls", pins: [9, 10, 11, 21].map(pin) }];
     if (isDataPart(p.chip)) {
       const controls = p.chip === "74LS173A" ? [7, 15, 9, 10, 1, 2] : p.chip === "74LS245" ? [19, 1] : [7, 9];
       return [...words(p), { label: p.id + (p.chip === "74LS283" ? " · Carry" : " · Controls"), pins: controls.map(pin) }];
@@ -259,7 +262,7 @@ function display(h: H, circuit: Circuit, state: State) {
       const button = h.button.on("click", Event.Seek({ cursor: frame?.time ?? cursor }));
       return (frame ? button : button.attr("disabled", "")).children(label);
     }
-    const data = owner && isDataPart(owner.chip);
+    const data = owner && hasWords(owner.chip);
     const transport = h.div.class("row transport").children(
       step("Previous edge", changes.findLast(f => f.time < cursor)),
       step("Next edge", changes.find(f => f.time > cursor)),
@@ -313,7 +316,7 @@ function display(h: H, circuit: Circuit, state: State) {
         ? "A 10 ms button press replaces the clock on " + target + ".3 in this trace. Bounce repeats a contact. Debounce waits for 3 ms of stability. Changing either replays all presses."
         : crowded ? "Shorten the time span to see the capacitor waveform."
         : oscillator ? "The capacitor charges while OUT is high and discharges while it’s low. Period and high time exclude the first charge."
-        : buses.length && owner && isDataPart(owner.chip) ? "Next trigger follows the chosen pin. Next edge follows the plotted lines. Drive shows what a chip puts on its pins. Z releases the line and X means the bit is unknown."
+        : buses.length && owner && hasWords(owner.chip) ? "Next trigger follows the chosen pin. Next edge follows the plotted lines. Drive shows what a chip puts on its pins. Z releases the line and X means the bit is unknown."
         : screens.length ? "Next digit follows changes on the display. Next edge follows the selected pins. Segment traces show the signals before each resistor."
         : "The last line is the output. Step between changes to measure its delay. X means unknown and Z means floating."),
       ...diagnostics.slice(0, 8).map(d => h.p.class("wiring-note").children(d.message)),

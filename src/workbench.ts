@@ -4,7 +4,7 @@ import {
   Bench, Color, type Jumper, checkBench, emptyBench, holePosition, mountDip, movePart, occupiedHoles, removeItem, rotatePart,
 } from "./bench.js";
 import { Point } from "./drawing.js";
-import { ChipChoice, Device } from "./circuit.js";
+import { canConfigure, ChipChoice, Device } from "./circuit.js";
 import { defaultDevice, unusedId } from "./sketch.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 import { Playback, Transport, elapsed, stepClock, stopped } from "./timepiece.js";
@@ -235,7 +235,7 @@ function step(m: Workbench, act: Act): Workbench {
       if (!mounted) return m;
       const p = mounted.part;
       if (act._tag === "Value" && act.value <= 0 && p.kind !== "source") return { ...m, notice: "Enter a positive value." };
-      const part = act._tag === "Configure" && p.kind !== "ic" && act.part.id === p.id && act.part.kind === p.kind ? act.part
+      const part = act._tag === "Configure" && canConfigure(p, act.part) ? act.part
         : act._tag === "Toggle" && p.kind === "switch" ? { ...p, closed: !p.closed }
         : act._tag === "Value" && p.kind === "source" ? { ...p, volts: act.value }
         : act._tag === "Value" && p.kind === "resistor" ? { ...p, ohms: act.value }

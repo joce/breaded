@@ -1,4 +1,5 @@
 import type { Device } from "./circuit.js";
+import { isMemory } from "./memory.js";
 
 export type IC = Extract<Device, { kind: "ic" }>;
 export interface PackagePin {
@@ -56,6 +57,15 @@ function logicPins(names: string[], inputs: number): PackagePin[] {
   }));
 }
 const decade = logicPins(["CLK", "RESET", "EN", "CARRY", "GND", "Q3", "Q2", "Q1", "Q0", "VCC"], 3);
+function memoryPins(upper: string[]): PackagePin[] {
+  return logicPins(["A0", "A1", "A2", "A3", ...upper, "/CS", "/OE", "/WE", "GND",
+    "D7", "D6", "D5", "D4", "D3", "D2", "D1", "D0", "WP", "NC", "NC", "VCC"], 21)
+    .map(pin => pin.name.startsWith("D") ? { ...pin, role: "io" } : pin);
+}
+const memory = {
+  RAM16: memoryPins(["NC", "NC", "NC", "NC"]),
+  EEPROM256: memoryPins(["A4", "A5", "A6", "A7"]),
+};
 const pair = logicPins(["CLK", "RESET", "EN", "CARRY", "Q0", "Q1", "GND", "Q2", "Q3", "T0", "T1", "T2", "T3", "VCC"], 3);
 export const isPair = (chip: IC["chip"]) => chip === "COUNT60" || chip === "COUNT24";
 const decoder = logicPins(["D0", "D1", "D2", "D3", "NC", "NC", "NC", "GND", "g", "f", "e", "d", "c", "b", "a", "VCC"], 4);
@@ -71,6 +81,7 @@ export const isDecoder = (chip: IC["chip"]) => chip === "BCD-CC" || chip === "BC
 export function packagePins({ chip }: IC): readonly PackagePin[] {
   if (chip === "74LS00") return ls00;
   if (isDataPart(chip)) return dataParts[chip];
+  if (isMemory(chip)) return memory[chip];
   if (chip === "NE555") return ne555;
   if (chip === "BCD10") return decade;
   if (isPair(chip)) return pair;

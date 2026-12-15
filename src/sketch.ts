@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { ChipChoice, Device, pinsOf, sides } from "./circuit.js";
+import { canConfigure, ChipChoice, Device, pinsOf, sides } from "./circuit.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 import { Drawing, Point, blank, checkDrawing, path, remove, split, terminal } from "./drawing.js";
 
@@ -272,7 +272,7 @@ function change(m: Sketch, msg: Action): Sketch {
       if (!symbol) return m;
       const p = symbol.part;
       let part = p;
-      if (msg._tag === "Configure" && p.kind !== "ic" && msg.part.id === p.id && msg.part.kind === p.kind) part = msg.part;
+      if (msg._tag === "Configure" && canConfigure(p, msg.part)) part = msg.part;
       let turn = symbol.turn;
       if (msg._tag === "Rotate") turn = (turn + 1) % 4;
       if (msg._tag === "Toggle" && p.kind === "switch") part = { ...p, closed: !p.closed };

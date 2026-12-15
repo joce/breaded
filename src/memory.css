@@ -1,0 +1,28 @@
+.memory { container-type: inline-size }
+.memory small { color: #526a62; font: 12px var(--mono) }
+.memory-bank { margin: 8px 0 10px; padding: 8px; background: #193933; color: #eefbf4; border-radius: 10px }
+.memory-bank > div { display: grid; grid-template-columns: 12% repeat(8, 1fr); align-items: center }
+.memory-bank span { color: #ffc884; font: 600 13px var(--mono) }
+.inspector .memory-bank select {
+  padding: 4px 8px; margin-bottom: 6px; color: #193933; background: #eaf6ee;
+  border: 0; font: 13px var(--mono); border-radius: 5px;
+}
+.inspector .memory-bank button { padding: 0; min-height: 28px; font: 14px var(--mono); border-radius: 5px }
+.memory-bank button:hover { color: #fff; background: #396658 }
+.memory-bank button[aria-pressed=true] { color: #10372e; background: #9ff1cb }
+.memory-bank button:focus-visible { outline-offset: -1px; outline-width: 2px }
+.memory form, .memory-files { display: flex; align-items: end; gap: 6px; margin-top: 8px }
+.inspector .memory label { flex: 1; min-width: 0; margin: 0 }
+.inspector .memory input { margin-top: 4px; padding-inline: 8px; height: 36px }
+.inspector .memory input:not([type]) { text-transform: uppercase }
+.inspector .memory form button, .inspector .memory-files button { border-color: var(--rule); padding-inline: 9px }
+.memory details { margin-top: 10px }
+.memory summary { font-size: 13px; color: var(--green); font-weight: 600; cursor: pointer }
+.memory p { margin-top: 8px }
+.inspector .memory input[type=file] { font: 13px system-ui, sans-serif; padding: 6px; margin-top: 8px }
+.inspector .memory-files button { flex: 1; padding-inline: 4px }
+@container (max-width: 235px) {
+  .memory-bank { padding-inline: 5px }
+  .inspector .memory-bank button, .memory-bank span { font-size: 12px }
+  .inspector .memory-files button { font-size: 12px }
+}

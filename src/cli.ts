@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect";
 import { Id } from "./identity.js";
 import { traceBoard } from "./board.js";
 import { analyzeBench } from "./bench.js";
-import { boardFile, drawingFile, readBoard, readDrawing } from "./portable.js";
+import { boardFile, drawingFile, printFile, readBoard, readDrawing } from "./portable.js";
 import { stepClock } from "./timepiece.js";
 import { fromBoard } from "./convert.js";
 import { edit, emptyCircuit, inspect } from "./circuit.js";
@@ -14,6 +14,7 @@ import { advice } from "./advice.js";
 import { simulate } from "./transient.js";
 import { logicTrace } from "./digital.js";
 import { capture, Edge } from "./bus.js";
+import { programMemory } from "./memory-cli.js";
 import { checkLibrary } from "./library.js";
 import { compareChips } from "./compare.js";
 
@@ -32,6 +33,7 @@ const run = Effect.gen(function* () {
   const args = process.argv.slice(2);
   const mode = args[0]?.startsWith("--") ? args.shift() : undefined;
   const probes = args.splice(0, mode === "--measure" || mode === "--step" || mode === "--capture" ? 3 :
+    mode === "--memory" ? Math.min(3, args.length - 1) :
     mode === "--clock" ? (args.length === 3 ? 2 : 1) :
     mode === "--scope" || mode === "--compare" ? 2 : mode === "--logic" ? 1 : 0);
   if (args.length > 1 || (mode && !args.length)) {
@@ -39,6 +41,10 @@ const run = Effect.gen(function* () {
   }
   const input = args[0] === "-" ? yield* attempt(() => readFileSync(0, "utf8")) : args[0];
   if (input === undefined) return evaluate(defaults);
+  if (mode === "--memory") return yield* attempt(() => {
+    const result = programMemory(JSON.parse(input), probes);
+    return "data" in result ? Buffer.from(printFile(result)) : result;
+  });
   if (mode === "--clock") return yield* attempt(() => {
     const ticks = Schema.decodeUnknownSync(Ticks)(probes[0]);
     const { data, requires } = readBoard(JSON.parse(input));
@@ -102,7 +108,7 @@ const run = Effect.gen(function* () {
 });
 
 Effect.runSync(run.pipe(Effect.match({
-  onSuccess: result => console.log(JSON.stringify(result, null, 2)),
+  onSuccess: result => Buffer.isBuffer(result) ? process.stdout.write(result) : console.log(JSON.stringify(result, null, 2)),
   onFailure: error => {
     console.error(error.message);
     process.exitCode = 1;

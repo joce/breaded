@@ -3,6 +3,7 @@ import { prepare, type Part, type Reading } from "./dc.js";
 import { nand, simulateLogic, type Drive, type Gate, type Level } from "./logic.js";
 import { isDataPart, isDecoder, isDisplay, isPair, ls00Gates, packagePins, type IC } from "./packages.js";
 import { dataGates } from "./ls-data.js";
+import { isMemory, memoryGates } from "./memory.js";
 import { pairGates } from "./pair.js";
 import { counterGates } from "./counter.js";
 import { connectDisplays, decoderGates, decoderLimit, illuminated, segmentDrop } from "./segments.js";
@@ -26,6 +27,7 @@ function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
   const pin = (n: number) => part.id + "." + n;
   if (part.chip === "NE555" || isDisplay(part.chip)) return [];
   if (isDataPart(part.chip)) return dataGates(part.id, part.chip, net);
+  if (isMemory(part.chip)) return memoryGates(part.id, part.chip, net, part.image);
   if (part.chip === "BCD10") return counterGates(part.id, net);
   if (isPair(part.chip)) return pairGates(part.id, net, part.chip === "COUNT60" ? 60 : 24, part.preset ?? 0, part.carry);
   if (isDecoder(part.chip)) return decoderGates(part.id, net, part.chip === "BCD-CA");
@@ -102,7 +104,7 @@ function compile(circuit: Circuit) {
   const clocks: Oscillator[] = [];
   const unpowered = new Set<string>();
   const terminals = chips.flatMap(chip => {
-    return packagePins(chip).map(p => ({ ...p, pin: chip.id + "." + p.number, part: chip.id }));
+    return packagePins(chip).map(p => ({ ...p, pin: chip.id + "." + p.number, part: chip.id, memory: isMemory(chip.chip) }));
   });
   const components = [...supplies, ...resistors, ...capacitors, ...(led ? [led] : [])];
   const displays = connectDisplays(chips, net, components, ground, diagnostics);
@@ -161,8 +163,11 @@ function compile(circuit: Circuit) {
 }
 type Network = ReturnType<typeof compile>;
 
-function listening(p: Network["terminals"][number], pins: LogicFrame["pins"]) {
+function listening(p: Network["terminals"][number], pins: LogicFrame["pins"], previous?: LogicFrame["pins"]) {
   if (p.role !== "io") return p.role === "input";
+  if (p.memory) return pins[p.part + ".9"] === "0" && pins[p.part + ".10"] === "1" &&
+    pins[p.part + ".21"] === "0" && (pins[p.part + ".11"] === "0" ||
+      (pins[p.part + ".11"] === "1" && previous?.[p.part + ".11"] === "0"));
   // Only the receiving side of an enabled 74LS245 needs a defined level.
   return pins[p.part + ".19"] === "0" && pins[p.part + ".1"] === (p.number < 10 ? "1" : "0");
 }
@@ -184,7 +189,7 @@ function checkLoads(n: Network, frames: LogicFrame[]) {
     if (peers.size === 1) continue;
     const own = n.outputs.filter(g => g.net === name);
     const remote = n.outputs.filter(g => g.net !== name && peers.has(g.net));
-    if (remote.length && frames.some(f => listening(p, f.pins) &&
+    if (remote.length && frames.some((f, i) => listening(p, f.pins, frames[i - 1]?.pins) &&
         !own.some(g => f.drives?.[g.pin] !== "Z") && remote.some(g => f.drives?.[g.pin] !== "Z"))) {
       throw new Error(p.pin + " receives a gate output through a load. Use a direct wire between logic pins.");
     }
@@ -273,6 +278,10 @@ function run(n: Network, until: number, dc: boolean, manual?: Manual) {
   if (!Number.isSafeInteger(until) || until < 0) throw new Error("Use a nonnegative whole number of nanoseconds.");
   const { net, gates, terminals, diagnostics } = n;
   const result = simulateLogic(gates, inputs(n, until, dc, manual), until);
+  for (const [part, snapshot] of Object.entries(result.memories ?? {})) {
+    if (snapshot.invalid) diagnostics.push({ code: "Indeterminate", part, pin: part + ".11",
+      message: part + " skipped a write. Drive every address and data bit before /WE rises." });
+  }
   if (result.frames.length * terminals.length > 2_000_000) {
     throw new Error("Too many pin readings. Shorten the logic trace.");
   }
@@ -311,14 +320,24 @@ function run(n: Network, until: number, dc: boolean, manual?: Manual) {
         : " is unknown. Check for conflicting drivers, feedback or a voltage between 0.8 and 2 V."),
     });
   }
-  return { frames, diagnostics, levels: result.frames.at(-1)!.levels };
+  return { frames, diagnostics, levels: result.frames.at(-1)!.levels, memories: result.memories };
 }
 
 export function logicTrace(circuit: Circuit, until: number, manual?: Manual) {
   const n = compile(circuit);
   if (!n.terminals.length) throw new Error("Place an IC to trace logic.");
-  const { frames, diagnostics } = run(n, until, false, manual);
-  return { unit: "ns", until, frames, diagnostics, timers: n.clocks.map(o => o.timer) };
+  const { frames, diagnostics, memories } = run(n, until, false, manual);
+  return { unit: "ns", until, frames, diagnostics, timers: n.clocks.map(o => o.timer), ...(memories && { memories }) };
+}
+
+export function keptImage(circuit: Circuit, until: number, id: string) {
+  const { memories } = logicTrace(circuit, until);
+  if (!memories || !Object.hasOwn(memories, id)) {
+    throw new Error("Check power and ground on " + id + " before keeping writes.");
+  }
+  const contents = memories[id]!;
+  if (contents.invalid) throw new Error("A write had an unknown address or data bit. Check the bus and try again.");
+  return contents.image;
 }
 
 // One-way mixed model. Drive the load at typical TTL output voltages, then
