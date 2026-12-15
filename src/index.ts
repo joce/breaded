@@ -1,8 +1,9 @@
 import { Effect, Layer, Schema } from "effect";
 import { Command, Component } from "effect/ui";
-import { BrowserHost, Html, HtmlFiles } from "effect/ui/html";
+import { BrowserHost, Html, HtmlCommand, HtmlFiles } from "effect/ui/html";
 import { defaults, evaluate, parseProject, Project, restoreLesson, type Experiment } from "./lesson.js";
 import { Message } from "./messages.js";
+import { Action, Practice, practiceReading, startPractice, updatePractice } from "./practice.js";
 import { breadboard, schematic } from "./diagrams.js";
 import { holeNets, probe } from "./first-light.js";
 import { Editor, restoreSketch } from "./editor.js";
@@ -12,6 +13,7 @@ import { browserStorage, keys, writeDraft } from "./storage.js";
 
 const Initial = Schema.Struct({ project: Schema.NullOr(Project), stored: Schema.NullOr(Schema.String) });
 const Model = Schema.Struct({
+  practice: Schema.NullOr(Practice),
   project: Project, guide: Schema.Boolean, saved: Schema.Boolean,
   stored: Schema.NullOr(Schema.String), blocked: Schema.Boolean,
   importing: Schema.Boolean, draft: Schema.String, invalid: Schema.Boolean,
@@ -74,18 +76,20 @@ function icon(h: H, name: keyof typeof icons) {
   }).class("icon").children(h.path.attr("d", icons[name]));
 }
 
-function header(h: H, project: Project, saved: boolean) {
+function header(h: H, project: Project, saved: boolean, practice = false) {
   const view = (name: Project["view"], title: string) => h.button
     .attr("aria-pressed", project.view === name ? "true" : "false")
     .on("click", Message.ChangeView({ view: name }))
     .children(icon(h, name === "breadboard" ? "board" : "schema"), title);
   return h.header.children(
     h.div.class("brand").children(h.img.attrs({ src: "/toast.svg", alt: "" }), "Breaded",
-      h.span.class("lesson").children("First light"),
-      h.a.class("editor-link").attr("href", "?editor=schematic").children("Draw circuit"),
-      h.a.class("editor-link").attr("href", "?editor=board").children("Wire board")),
+      h.span.class("lesson").children(practice ? "Practice" : "First light"),
+      practice ? null : h.a.class("editor-link").attr("href", "?editor=schematic").children("Draw circuit"),
+      practice ? null : h.a.class("editor-link").attr("href", "?editor=board").children("Wire board")),
     h.nav.attr("aria-label", "Circuit view").children(view("breadboard", "Breadboard"), view("schematic", "Schematic")),
-    h.div.class("files").children(
+    practice ? h.div.class("files").children(
+      h.button.class("editor-link").on("click", Message.Practice({ action: Action.Exit() })).children("Exit practice"),
+    ) : h.div.class("files").children(
       Offline(h, {}),
       h.span.class(saved ? "saved" : "unsaved").children(saved ? icon(h, "save") : icon(h, "warn"), saved ? "Saved locally" : "Unsaved"),
       h.button.attrs({ title: "Load project JSON", "aria-label": "Load project JSON" })
@@ -182,20 +186,85 @@ function controls(h: H, r: Experiment) {
   );
 }
 
+const startButton = Html.ref("PracticeStart", "button");
+const promptHeading = Html.ref("PracticeHeading", "h1");
+const focusPrompt = () => HtmlCommand.focus(promptHeading, () => Component.noop);
+
+function practicePanel(h: H, state: Practice) {
+  const { title, question, options, reading, correct, outcome, explanation } = practiceReading(state);
+  const board = state.view === "breadboard";
+  const button = (text: string, action: typeof Action.Type, style = "") =>
+    h.button.class(style).on("click", Message.Practice({ action })).children(text);
+  const before = state.answer === null;
+  return h.div.class("shell practice").children(
+    header(h, reading.project, false, true),
+    h.main.children(
+      h.div.class("canvas").children(
+        h.div.class("row tools").children(
+          h.span.class("status").children(h.i, before ? "Starting circuit" : "After the change"),
+          h.button.class("guide").attr("aria-pressed", state.guide ? "true" : "false")
+            .on("click", Message.ToggleGuide()).children(h.span, board ? "Show connections" : "Show current"),
+        ),
+        h.div.class("drawing").children(board ? breadboard(h, reading, state.guide, null, false)
+          : schematic(h, reading, state.guide, false)),
+        h.section.class("hint").children(icon(h, "hint"), h.div.children(
+          h.h2.children(before ? "Make a prediction" : "What changed?"),
+          h.p.id("practice-hint").children(explanation ?? "Choose an answer to change the circuit and check the meter. Your own circuit stays as you left it."),
+        )),
+      ),
+      h.aside.attr("aria-label", "Practice").children(
+        h.div.class("practice-step").children("First light · " + (state.step + 1) + " of 3"),
+        h.div.children(
+          h.h1.ref(promptHeading).attrs({ tabindex: "-1", "aria-describedby":
+            before ? "practice-question" : "practice-result practice-hint" }).children(title),
+          h.p.id("practice-question").class("question").children(question),
+          state.answer === null ? null : h.div.id("practice-result").class("result").children(
+            h.strong.children(correct ? "Correct · " + outcome : "Measured · " + outcome),
+            correct ? null : h.p.children("You predicted “" + options[state.answer] + "”."),
+          ),
+        ),
+        before ? h.div.class("choices").children(...([0, 1, 2] as const).map(index =>
+          button(options[index], Action.Choose({ index })))) :
+          h.div.class("row trial-actions").children(
+            button("Try again", Action.Retry()),
+            button(state.step === 2 ? "Finish" : "Next question", Action.Next(), "primary"),
+          ),
+        meter(h, reading),
+      ),
+    ),
+  );
+}
+
 const App = Html.component({ name: "FirstLight", props: Initial, model: Model, message: Message }).make({
   init: ($) => {
     const { project, stored } = $.props;
     const initial = $.set({
-      project: project ?? defaults, stored, blocked: false, guide: false, saved: false, draft: "", importing: false,
+      project: project ?? defaults, practice: null, stored, blocked: false, guide: false, saved: false, draft: "", importing: false,
       invalid: false, exporting: false, copyStatus: "", probing: false, hole: "B1.c17",
     });
     return project ? initial.run(Save.make({ project, stored, importing: false })) : initial;
   },
   update: ($, msg) => {
     const p = $.model.project;
+    const trial = $.model.practice;
+    if (trial) {
+      const action = msg._tag === "ChangeView" ? Action.View({ view: msg.view })
+        : msg._tag === "ToggleGuide" ? Action.Guide()
+        : msg._tag === "Practice" ? msg.action : null;
+      if (action) {
+        const practice = updatePractice(trial, action);
+        const change = $.evolve({ practice });
+        if (action._tag === "View" || action._tag === "Guide") return change;
+        return change.run(practice ? focusPrompt() : HtmlCommand.focus(startButton, () => Component.noop));
+      }
+      // Pending storage acknowledgements still belong to the user's project.
+      if (msg._tag !== "SaveResult" && msg._tag !== "Imported" && msg._tag !== "ImportBlocked") return $.model;
+    }
     const apply = (project: Project) => $.evolve({ project, importing: false, draft: "", invalid: false })
       .run(Save.make({ project, stored: $.model.stored, importing: false }));
     switch (msg._tag) {
+      case "StartPractice": return $.evolve({ practice: startPractice(p.view) }).run(focusPrompt());
+      case "Practice": return $.model;
       case "ChangeView": return apply({ ...p, view: msg.view });
       case "ToggleSwitch": return apply({ ...p, closed: !p.closed });
       case "FlipLED": return apply({ ...p, reversed: !p.reversed });
@@ -227,6 +296,7 @@ const App = Html.component({ name: "FirstLight", props: Initial, model: Model, m
     }
   },
   view: (h, model) => {
+    if (model.practice) return practicePanel(h, model.practice);
     const { project, guide } = model;
     const r = evaluate(project);
     const board = project.view === "breadboard";
@@ -237,6 +307,7 @@ const App = Html.component({ name: "FirstLight", props: Initial, model: Model, m
           h.div.class("row tools").children(
             h.span.class("status").children(h.i, "Live DC"),
             h.div.class("actions").children(
+              h.button.ref(startButton).class("practice-start").on("click", Message.StartPractice()).children(icon(h, "hint"), "Practice"),
               board ? h.button.class("guide").attr("aria-pressed", model.probing ? "true" : "false")
                 .on("click", Message.ToggleProbe()).children(h.span, "Probe voltage") : null,
               h.button.class("guide").attr("aria-pressed", guide ? "true" : "false")
