@@ -1,0 +1,47 @@
+.shell header { grid-template-columns: auto 1fr auto }
+.shell nav { justify-self: center }
+.bench .blank-paper button { pointer-events: auto; margin-top: 18px }
+.bench .toolstrip button { min-width: 58px }
+.bench .toolstrip button[disabled] { color: #85908c }
+#paper.work-surface {
+  background-color: #e6eee9;
+  background-image: radial-gradient(#bacfc3 1px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+#paper .board-face { cursor: grab }
+#paper .socket { cursor: crosshair }
+.socket-rim { fill: #cccac1; stroke: #e6e4d9; stroke-width: 1.2 }
+.socket.linked .socket-rim { fill: #a2e5cd; stroke: #0b9073; stroke-width: 2.8 }
+.socket.chosen .socket-rim { fill: #ffcc70; stroke: #d56600; stroke-width: 3.5 }
+#paper .mounted, #paper .jumper { cursor: pointer }
+#paper :is(.mounted, .jumper):focus:not(:focus-visible) { outline: none }
+#paper .part-tag {
+  font: 700 12px var(--mono); paint-order: stroke; stroke: #fffef6;
+  stroke-linejoin: round; stroke-width: 4px; fill: #233e38; text-anchor: middle; pointer-events: none;
+}
+#paper.routing .mounted, #paper.routing .jumper { opacity: 0.55 }
+#paper.panning .socket { cursor: grab }
+.bench-panel .place-hint { background: #eaf6ee; border-radius: 10px; padding: 12px; color: #214a3c }
+.bench-panel .place-hint button { margin-top: 8px; display: block; padding: 2px 0; text-decoration: underline }
+.bench-panel .edit-actions button { min-width: 0; padding-inline: 6px; white-space: normal }
+.bench-panel .edit-actions + p, .bench-panel form + p { margin-top: 10px }
+.bench-panel .remove { border: 1px solid #ead6ca; width: 100%; margin-top: 9px }
+.bench-panel .swatches { display: flex; justify-content: space-between }
+.bench-panel .swatches button { width: 34px; padding: 3px }
+.swatches button[aria-pressed=true] { border: 2px solid #174538 }
+.swatches span { display: block; width: 21px; height: 21px; border-radius: 50% }
+.bench-panel details { margin-top: 10px }
+.bench-panel details.first-loop { padding: 10px 0; border-bottom: 1px solid var(--rule); color: var(--green) }
+.bench-panel summary { cursor: pointer }
+.bench-panel details p { color: #dbefe3; margin-top: 8px }
+@media (max-width: 1200px) { .shell .lesson, .shell .saved { display: none } }
+@media (max-width: 980px) {
+  .shell header { padding-inline: 12px; gap: 6px }
+  .bench .toolstrip button { padding: 6px; min-width: 44px }
+  .shell .editor-link { padding: 7px; margin-left: 0 }
+}
+@media (max-width: 850px) {
+  .shell header { display: flex; flex-wrap: wrap; justify-content: space-between }
+  .shell nav { margin: auto; order: 3 }
+  .bench .toolstrip { flex-wrap: wrap; justify-content: center }
+}

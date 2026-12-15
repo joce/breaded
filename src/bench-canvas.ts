@@ -1,0 +1,115 @@
+import type { Html } from "effect/ui/html";
+import { type Bench, type Color, type Jumper, type Mounted, analyzeBench, holePosition, localHole } from "./bench.js";
+import { boardFace, componentBody } from "./bench-art.js";
+import type { Point } from "./drawing.js";
+import { Act, type Workbench, previewBench, route } from "./workbench.js";
+
+type H = Html.H<Act>;
+export type Analysis = ReturnType<typeof analyzeBench>;
+export const colors: Record<Color, string> = {
+  red: "#cc3835", blue: "#266ac5", green: "#168256", yellow: "#ebad16", black: "#313c45", violet: "#8856b6",
+};
+const capture = { capturePointer: true };
+const translate = (p: Point) => "translate(" + p.x + " " + p.y + ")";
+const drag = (id = "", index = -1) => ({ x, y, button }: Html.PointerPayload) =>
+  button === 0 ? Act.Drag({ id, index, at: { x, y } }) : undefined;
+
+function socket(h: H, m: Workbench, address: string, onNet: boolean, occupied: boolean) {
+  const { x, y } = localHole(address);
+  const active = address === m.first || address === (m.hover || m.contact);
+  const hover = (name: string) => ({ x, y }: Html.PointerPayload) =>
+    m.drag ? undefined : Act.Motion({ point: { x, y }, hover: name });
+  const pick = Act.Hole({ address });
+  return h.g.attrs({
+    class: "socket" + (active ? " chosen" : onNet ? " linked" : ""),
+    transform: "translate(" + x + " " + y + ")", role: "button", "aria-label": "Hole " + address,
+  })
+    .on("pointerenter", hover(address)).on("pointerleave", hover(""))
+    .on("pointerdown", e => m.tool === "pan" ? drag()(e) : e.button === 0 ? pick : undefined, capture)
+    .children(
+      h.rect.attrs({ x: "-9.9", y: "-9.9", width: "19.8", height: "19.8", fill: "transparent" }),
+      h.rect.class("socket-rim").attrs({ x: "-5.8", y: "-5.8", width: "11.6", height: "11.6", rx: "3" }),
+      h.rect.attrs({ x: "-3.4", y: "-3.4", width: "6.8", height: "6.8", rx: "1.6", fill: occupied ? "#967045" : "#4c504e" }),
+    );
+}
+
+function component(h: H, bench: Bench, item: Mounted, selected: boolean, lit: boolean) {
+  const { part } = item;
+  const a = holePosition(bench, item.a), b = holePosition(bench, item.b);
+  const x = b.x - a.x, y = b.y - a.y;
+  const length = Math.hypot(x, y), angle = Math.atan2(y, x) * 180 / Math.PI;
+  const center = { x: a.x + x / 2, y: a.y + y / 2 };
+  const label = part.id + (part.kind === "resistor" ? " " + part.ohms + "Ω" :
+    part.kind === "source" ? " " + part.volts + "V" : "");
+  const vertical = Math.abs(y) > Math.abs(x);
+  const labelAt = { x: vertical ? Math.min(label.length * 4 + 17, 54) : 0, y: vertical ? 4 : -17 };
+  const pick = Act.Pick({ id: part.id });
+  return h.g.class("mounted").attrs({
+    transform: translate(center), role: "button", "aria-label": "Select " + part.id, tabindex: "0",
+  }).on("pointerdown", () => pick).on("keydown", e => e.key === "Enter" ? pick : undefined).children(
+    h.g.attr("transform", "rotate(" + angle + ")").children(componentBody(h, part, length, lit, selected)),
+    h.svgText.class("part-tag").attr("transform", translate(labelAt)).children(label),
+  );
+}
+
+function jumper(h: H, b: Bench, wire: Jumper, linked: boolean) {
+  const path = route(b, wire);
+  const points = path.map(p => p.x + "," + p.y).join(" ");
+  const pick = Act.Pick({ id: wire.id });
+  const line = (stroke: string, width: number) =>
+    h.polyline.attrs({ points, "stroke-width": String(width), stroke });
+  return h.g.class("jumper").attrs({
+    role: "button", "aria-label": "Select " + wire.id, tabindex: "0",
+    fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round",
+  }).on("pointerdown", () => pick).on("keydown", e => e.key === "Enter" ? pick : undefined).children(
+    line("transparent", 12),
+    line(linked ? "#feae32" : "#1d29284a", linked ? 11 : 8),
+    line(colors[wire.color], 6),
+    line("#ffffff55", 1.4).attr("transform", "translate(-0.6 -1)"),
+    ...[path[0]!, path.at(-1)!].map(at => h.circle.attrs({
+      r: "4.5", fill: colors[wire.color], stroke: "#263630", "stroke-width": "1.5", transform: translate(at),
+    })),
+  );
+}
+
+export function workSurface(h: H, m: Workbench) {
+  const { bench: b, offset } = previewBench(m);
+  const analysis = analyzeBench(m.bench);
+  const { holes, report } = analysis;
+  const selected = b.jumpers.find(w => w.id === m.selected);
+  const probing = m.hover || m.contact || selected?.from || "";
+  const net = holes[probing];
+  const contacts = Object.keys(holes);
+  const occupied = new Set([...b.parts.flatMap(p => [p.a, p.b]), ...b.jumpers.flatMap(w => [w.from, w.to])]);
+  const placing = m.tool !== "select" && m.tool !== "pan";
+  const pending = m.first && m.hover ? [holePosition(b, m.first), holePosition(b, m.hover)] : [];
+  const canvas = h.svg.id("paper").attrs({
+    class: "work-surface" + (placing ? " routing" : m.tool === "pan" ? " panning" : ""),
+    tabindex: "0", "aria-label": "Breadboard workbench",
+  }).on("pointerdown", drag(), capture)
+    .on("pointermove", ({ x, y }) => m.drag ? Act.Motion({ point: { x, y }, hover: "" }) : undefined)
+    .on("pointerup", ({ x, y }) => m.drag ? Act.Up({ point: { x, y } }) : undefined)
+    .on("pointercancel", Act.Cancel())
+    .children(
+      h.g.attr("transform", translate(offset) + " scale(" + m.zoom + ")").children(
+        ...b.boards.map(board => h.g.attr("transform", translate(board.at) + " rotate(" + 90 * board.turn + ")").children(
+          h.g.class("board-face").attrs({ role: "button", "aria-label": "Move " + board.id })
+            .on("pointerdown", drag(board.id), capture)
+            .children(boardFace(h, board.id, board.split, board.id === m.selected)),
+          ...contacts.filter(id => id.startsWith(board.id + "."))
+            .map(id => socket(h, m, id, holes[id] === net, occupied.has(id))),
+        )),
+        h.g.attr("pointer-events", m.tool === "select" ? "auto" : "none").children(
+          ...b.jumpers.map(w => jumper(h, b, w, holes[w.from] === net)),
+          ...b.parts.map(p => component(h, b, p, p.part.id === m.selected, (report.measurements?.amps[p.part.id] ?? 0) > 0)),
+          ...(selected ? route(b, selected).slice(1, -1).map((p, index) =>
+            h.rect.class("bend").attrs({
+              transform: translate(p), x: "-6", y: "-6", width: "12", height: "12", rx: "2",
+              role: "button", "aria-label": "Bend " + selected.id + " " + (index + 1),
+            }).on("pointerdown", drag(selected.id, index), capture)) : []),
+        ),
+        pending.length ? h.polyline.class("rubber").attr("points", pending.map(p => p.x + "," + p.y).join(" ")) : null,
+      ),
+    );
+  return { canvas, analysis, probing };
+}

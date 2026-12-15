@@ -6,6 +6,7 @@ import { Message } from "./messages.js";
 import { breadboard, schematic } from "./diagrams.js";
 import { holeNets, probe } from "./first-light.js";
 import { Editor, restoreSketch } from "./editor.js";
+import { BenchEditor, restoreBench } from "./bench-editor.js";
 
 const key = "breaded.first-light.v1";
 const Model = Schema.Struct({
@@ -89,7 +90,8 @@ function header(h: H, project: Project, saved: boolean) {
   return h.header.children(
     h.div.class("brand").children(h.img.attrs({ src: "/toast.svg", alt: "" }), "Breaded",
       h.span.class("lesson").children("First light"),
-      h.a.class("editor-link").attr("href", "?editor=schematic").children("Draw circuit")),
+      h.a.class("editor-link").attr("href", "?editor=schematic").children("Draw circuit"),
+      h.a.class("editor-link").attr("href", "?editor=board").children("Wire board")),
     h.nav.attr("aria-label", "Circuit view").children(view("breadboard", "Breadboard"), view("schematic", "Schematic")),
     h.div.class("files").children(
       h.span.class(saved ? "saved" : "unsaved").children(saved ? icon(h, "save") : icon(h, "warn"), saved ? "Saved locally" : "Unsaved"),
@@ -275,7 +277,11 @@ const App = Html.component({ name: "FirstLight", model: Model, message: Message 
 });
 
 const container = document.getElementById("app")!;
-if (new URLSearchParams(location.search).get("editor") === "schematic") {
+const editor = new URLSearchParams(location.search).get("editor");
+if (editor === "board") {
+  document.title = "My breadboard · Breaded";
+  Effect.runFork(Effect.flatMap(restoreBench, initial => Layer.launch(BrowserHost.mount(BenchEditor, initial, container))));
+} else if (editor === "schematic") {
   document.title = "My schematic · Breaded";
   Effect.runFork(Effect.flatMap(restoreSketch, initial => Layer.launch(BrowserHost.mount(Editor, initial, container))));
 } else {

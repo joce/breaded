@@ -57,13 +57,16 @@ export const grid = (m: Sketch, point: Point) => ({
 const plus = (a: Point, b: Point) => ({ x: a.x + b.x, y: a.y + b.y });
 const minus = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 
-function nextId(drawing: Drawing, prefix: string) {
-  const ids = new Set([
-    ...drawing.symbols.map(item => item.part.id), ...drawing.junctions.map(j => j.id), ...drawing.wires.map(w => w.id),
-  ]);
+export function unusedId(ids: ReadonlySet<string>, prefix: string) {
   let n = 1;
   while (ids.has(prefix + n)) n++;
   return prefix + n;
+}
+
+function nextId(drawing: Drawing, prefix: string) {
+  return unusedId(new Set([
+    ...drawing.symbols.map(item => item.part.id), ...drawing.junctions.map(j => j.id), ...drawing.wires.map(w => w.id),
+  ]), prefix);
 }
 
 function commit(m: Sketch, drawing: Drawing, selected: string): Sketch {
@@ -85,11 +88,15 @@ function endpoint(m: Sketch, id: string, drawing = m.drawing): Sketch {
 }
 
 export function newPart(drawing: Drawing, kind: Device["kind"]): Device {
+  return defaultDevice(kind, prefix => nextId(drawing, prefix));
+}
+
+export function defaultDevice(kind: Device["kind"], name: (prefix: string) => string): Device {
   switch (kind) {
-    case "resistor": return { kind, id: nextId(drawing, "R"), ohms: 330 };
-    case "led": return { kind, id: nextId(drawing, "D"), drop: 2 };
-    case "source": return { kind, id: nextId(drawing, "V"), volts: 5 };
-    case "switch": return { kind, id: nextId(drawing, "S"), closed: true };
+    case "resistor": return { kind, id: name("R"), ohms: 330 };
+    case "led": return { kind, id: name("D"), drop: 2 };
+    case "source": return { kind, id: name("V"), volts: 5 };
+    case "switch": return { kind, id: name("S"), closed: true };
   }
 }
 
