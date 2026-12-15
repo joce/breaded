@@ -3,7 +3,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Device, type Circuit, type Report } from "./circuit.js";
 import { logicTrace, type LogicFrame } from "./digital.js";
-import { isDisplay, ls00Gates, packagePins, partNumber, type IC } from "./packages.js";
+import { isDisplay, isPair, ls00Gates, packagePins, partNumber, type IC } from "./packages.js";
 import { capacitorVoltage, timing, type Timer } from "./timer.js";
 import { sevenSegment } from "./segment-art.js";
 
@@ -45,10 +45,11 @@ type H = Html.H<typeof Event.Type>;
 
 const ms = 1_000_000;
 const slot = 20 * ms;
-const windows = [40, 100, 200, 1000, 10000, 100000, ms, 10 * ms, 50 * ms, 200 * ms, 1000 * ms, 5000 * ms, 60000 * ms, 600000 * ms];
+const windows = [40, 100, 200, 1000, 10000, 100000, ms, 10 * ms, 50 * ms, 200 * ms, 1000 * ms, 5000 * ms, 10000 * ms, 60000 * ms, 600000 * ms];
 const duration = (ns: number) => ns >= 1000 * ms ? ns / 1e9 + " s" : ns >= ms ? ns / ms + " ms"
   : ns >= 1000 ? ns / 1000 + " µs" : ns + " ns";
 const hasTimer = (c: Circuit) => c.parts.some(p => p.kind === "ic" && p.chip === "NE555");
+const hasPairs = (c: Circuit) => c.parts.some(p => p.kind === "ic" && isPair(p.chip));
 
 function capacitor(h: H, timer: Timer, frames: LogicFrame[], until: number, cursor: number, x: (time: number) => number) {
   const y = (volts: number) => (102 - 90 * volts / timer.volts).toFixed(2);
@@ -161,8 +162,14 @@ function display(h: H, circuit: Circuit, state: State) {
   const manual = target ? { target, bounce, debounce, presses: Array.from({ length: count }, (_, i) => ms + i * slot) } : undefined;
   const chips = circuit.parts.filter(p => p.kind === "ic");
   const clocks = chips.filter(p => p.chip === "NE555");
+  const timed = clocks.length || hasPairs(circuit);
   const groups = chips.filter(p => p.chip !== "NE555").flatMap(p => {
     const pin = (n: number) => p.id + "." + n;
+    if (isPair(p.chip)) return [
+      { label: p.id + " · Clock and carry", pins: [1, 2, 3, 4].map(pin) },
+      { label: p.id + " · Units", pins: [1, 9, 8, 6, 5].map(pin) },
+      { label: p.id + " · Tens", pins: [1, 13, 12, 11, 10].map(pin) },
+    ];
     if (p.chip === "BCD10") return [
       { label: p.id + " · Clock and BCD", pins: [1, 6, 7, 8, 9].map(pin) },
       { label: p.id + " · Reset and carry", pins: [1, 2, 3, 4].map(pin) },
@@ -196,7 +203,7 @@ function display(h: H, circuit: Circuit, state: State) {
       count >= 50 ? "Clear pulses to start over." : "Each press adds 20 ms.",
     ) : h.label.children("Time span", h.select.attr("aria-label", "Time span").value(String(until))
       .on("input", ({ value }) => Event.Window({ until: Number(value) }))
-      .children(...windows.map(n => option(n, clocks.length ? duration(n) : n.toLocaleString("en") + " ns")))),
+      .children(...windows.map(n => option(n, timed ? duration(n) : n.toLocaleString("en") + " ns")))),
   );
   try {
     const { frames, diagnostics, timers } = logicTrace(circuit, until, manual);
@@ -228,7 +235,7 @@ function display(h: H, circuit: Circuit, state: State) {
         h.input.attrs({ type: "range", min: "0", max: String(until), step: "1", "aria-label": "Logic cursor" }).value(String(cursor))
           .on("input", ({ value }) => Event.Seek({ cursor: Number(value) })),
         h.div.class("logic-values").attr("aria-live", "polite").children(
-          h.strong.children(clocks.length ? duration(cursor) : cursor + " ns"),
+          h.strong.children(timed ? duration(cursor) : cursor + " ns"),
           cap ? h.span.children("Capacitor · " + capacitorVoltage(cap, cursor).toFixed(3) + " V") : null,
           ...pins.map(pin => h.span.children(pin + " · " + active.pins[pin])),
         ),
@@ -261,7 +268,8 @@ export const Analyzer = Html.component({
     switch (e._tag) {
       case "Close": case "Open": {
         const open = e._tag === "Open";
-        const until = hasTimer($.props.circuit) ? (open ? 200 * ms : 200) : $.model.until;
+        const until = hasTimer($.props.circuit) ? (open ? 200 * ms : 200)
+          : hasPairs($.props.circuit) ? (open ? 10000 * ms : 200) : $.model.until;
         return $.set({ ...$.model, open, cursor: 0, group: 0, source: 0, target: "", count: 0, until }).emit(Events.Visible({ open }));
       }
       case "Mode": return e.target === $.model.target ? $.model : { ...$.model, target: e.target, cursor: 0, count: 0 };

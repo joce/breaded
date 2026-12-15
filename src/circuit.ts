@@ -23,10 +23,18 @@ export const Definition = Chip.check(Schema.makeFilter(chip => {
   catch (error) { return error instanceof Error ? error.message : "Invalid IC."; }
   return undefined;
 }));
-export const BuiltIn = Schema.Literals(["74LS00", "NE555", "BCD10", "BCD-CC", "BCD-CA", "SEG7-CC", "SEG7-CA"]);
+export const BuiltIn = Schema.Literals(["74LS00", "NE555", "BCD10", "COUNT60", "COUNT24", "BCD-CC", "BCD-CA", "SEG7-CC", "SEG7-CA"]);
 export const ChipChoice = Schema.Union([BuiltIn, Definition]);
 export const Device = Schema.Union([
-  Schema.Struct({ id: Id, kind: Schema.Literal("ic"), chip: ChipChoice }),
+  Schema.Struct({ id: Id, kind: Schema.Literal("ic"), chip: ChipChoice,
+    preset: Schema.optionalKey(Schema.Int), carry: Schema.optionalKey(Schema.Boolean) })
+    .check(Schema.makeFilter(({ chip, preset, carry }) => {
+      if (preset === undefined && carry === undefined) return;
+      if (chip !== "COUNT60" && chip !== "COUNT24") return "Only paired counters accept a preset.";
+      if (carry && preset !== 0) return "A high carry requires a zero preset.";
+      const maximum = chip === "COUNT60" ? 59 : 23;
+      if (preset !== undefined && (preset < 0 || preset > maximum)) return "Preset must be between 0 and " + maximum + ".";
+    })),
   Schema.Struct({ ...junction, kind: Schema.Literal("diode"), ideality: Positive }),
   Schema.Struct({ ...junction, kind: Schema.Literal("npn"), beta: Positive, reverseBeta: Positive }),
   Schema.Struct({ id: Id, kind: Schema.Literal("source"), volts: Schema.Finite, pulse: Schema.optionalKey(Pulse) }),

@@ -5,7 +5,7 @@ const known = (value: Level) => value === "0" || value === "1";
 /** State is CLK, whether a definite clock level has arrived, CARRY and
  * data bits. The initial clock level establishes a baseline, never an edge.
  * Later loss of the clock can hide an edge even if EN was low at the time. */
-export function counterCell(initial: readonly Level[], increment: (bits: readonly Level[]) => readonly Level[]): Cell {
+export function counterCell(initial: readonly Level[], increment: (bits: readonly Level[]) => readonly Level[], carry = false): Cell {
   const zeros = initial.map(() => "0" as const);
   const invalid = initial.map(() => "X" as const);
   return {
@@ -15,7 +15,7 @@ export function counterCell(initial: readonly Level[], increment: (bits: readonl
       const unknown = [clock, started, "X", ...invalid] as const;
       if (reset === "1") return [clock, started, "0", ...zeros];
       if (reset !== "0") return unknown;
-      if (!previous) return [clock, started, "0", ...initial];
+      if (!previous) return [clock, started, carry ? "1" : "0", ...initial];
 
       const last = previous[0]!, bits = previous.slice(3);
       if (previous[1] === "1" && (!known(clock) || (!known(last) && clock === "1"))) {

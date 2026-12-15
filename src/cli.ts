@@ -3,7 +3,8 @@ import { Effect, Schema } from "effect";
 import { Id } from "./identity.js";
 import { traceBoard } from "./board.js";
 import { analyzeBench } from "./bench.js";
-import { drawingFile, readBoard, readDrawing } from "./portable.js";
+import { boardFile, drawingFile, readBoard, readDrawing } from "./portable.js";
+import { stepClock } from "./timepiece.js";
 import { fromBoard } from "./convert.js";
 import { edit, emptyCircuit, inspect } from "./circuit.js";
 import { compileDrawing, nets } from "./drawing.js";
@@ -24,17 +25,26 @@ const Step = Schema.Struct({
   target: Id, count: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
   contact: Schema.Literals(["clean", "bounce", "debounce"]),
 });
+const Ticks = Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 1e9 }));
 
 const run = Effect.gen(function* () {
   const args = process.argv.slice(2);
   const mode = args[0]?.startsWith("--") ? args.shift() : undefined;
   const probes = args.splice(0, mode === "--measure" || mode === "--step" ? 3 :
+    mode === "--clock" ? (args.length === 3 ? 2 : 1) :
     mode === "--scope" || mode === "--compare" ? 2 : mode === "--logic" ? 1 : 0);
   if (args.length > 1 || (mode && !args.length)) {
     return yield* Effect.fail(new Error("Expected one JSON argument or - for stdin."));
   }
   const input = args[0] === "-" ? yield* attempt(() => readFileSync(0, "utf8")) : args[0];
   if (input === undefined) return evaluate(defaults);
+  if (mode === "--clock") return yield* attempt(() => {
+    const ticks = Schema.decodeUnknownSync(Ticks)(probes[0]);
+    const { data, requires } = readBoard(JSON.parse(input));
+    const { bench, ...clock } = stepClock(data, ticks, probes[1]);
+    const { report } = analyzeBench(bench);
+    return { ...clock, displays: report.logic?.displays ?? {}, diagnostics: report.diagnostics, board: boardFile(bench, requires) };
+  });
   if (mode === "--compare") return yield* attempt(() =>
     compareChips(checkLibrary(JSON.parse(input)), probes[0]!, probes[1]!));
   if (mode === "--measure" || mode === "--scope" || mode === "--logic" || mode === "--step") return yield* attempt(() => {

@@ -3,6 +3,7 @@ import type { IC } from "./packages.js";
 
 const chips = [
   ["BCD10", "Decade counter"],
+  ["COUNT60", "Seconds or minutes"], ["COUNT24", "Hours"],
   ["BCD-CC", "Decoder · common cathode"], ["BCD-CA", "Decoder · common anode"],
   ["SEG7-CC", "7-segment · common cathode"], ["SEG7-CA", "7-segment · common anode"],
 ] as const;

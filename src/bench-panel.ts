@@ -12,9 +12,12 @@ import { readBoard } from "./portable.js";
 import nand from "../examples/nand-board.breaded.json?raw";
 import timer from "../examples/timer-board.breaded.json?raw";
 import count from "../examples/count-board.breaded.json?raw";
+import clock from "../examples/clock-board.breaded.json?raw";
+import { clockPanel } from "./clock-panel.js";
 
 const examples = [
   ["Count to nine", count], ["555 clock & single step", timer], ["74LS00 NAND indicator", nand],
+  ["24-hour clock", clock],
 ] as const;
 
 type H = Html.H<Act>;
@@ -100,6 +103,7 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
   const note = (message: string) => h.p.class("wiring-note").attr("role", "status").children(message);
   const placing = m.tool !== "select" && m.tool !== "pan";
   return h.aside.class("inspector bench-panel").children(
+    clockPanel(h, m, analysis.circuit, report),
     instruments(h, analysis.circuit, report, analysis.holes, m.meter, selected, meter => Act.Meter({ meter })),
     analysis.circuit.parts.some(p => p.kind === "ic")
       ? Analyzer(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) })

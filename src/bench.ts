@@ -95,13 +95,18 @@ export function checkBench(input: unknown): Bench {
   return bench;
 }
 
-export function analyzeBench(bench: Bench) {
+export function compileBench(bench: Bench) {
   const { holes, pins } = trace(bench);
   const commands: Edit[] = bench.parts.map(({ part }) => ({ _tag: "Place", part }));
   // Even an isolated lead is connected to its strip and can be probed.
   for (const [pin, net] of Object.entries(pins)) commands.push({ _tag: "Wire", pin, net });
   const circuit = Effect.runSync(edit(emptyCircuit(), commands));
-  return { circuit, report: inspect(circuit), holes, pins };
+  return { circuit, holes, pins };
+}
+
+export function analyzeBench(bench: Bench) {
+  const result = compileBench(bench);
+  return { ...result, report: inspect(result.circuit) };
 }
 
 // Use the tracer's contact list so rail gaps never become drop targets.

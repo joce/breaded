@@ -7,11 +7,13 @@ import { Point } from "./drawing.js";
 import { ChipChoice, Device } from "./circuit.js";
 import { defaultDevice, unusedId } from "./sketch.js";
 import { Meter, clip, idleMeter } from "./measure.js";
+import { Playback, Transport, elapsed, stepClock, stopped } from "./timepiece.js";
 
 const Tool = Schema.Literals(["select", "pan", "source", "switch", "resistor", "led", "capacitor", "diode", "npn", "ic", "jumper", "move", "from", "to"]);
 export type Tool = typeof Tool.Type;
 const Drag = Schema.Struct({ id: Schema.String, at: Point, end: Point, index: Schema.Int });
 export const Workbench = Schema.Struct({
+  play: Playback,
   meter: Meter,
   bench: Bench, past: Schema.Array(Bench), future: Schema.Array(Bench),
   selected: Schema.String, tool: Tool, resume: Tool, first: Schema.String, color: Color,
@@ -24,6 +26,9 @@ export const Workbench = Schema.Struct({
 });
 export type Workbench = typeof Workbench.Type;
 export const Act = UiSchema.TaggedEnum({
+  Control: { request: Transport },
+  ClockAt: { request: Schema.Union([Transport, Schema.Literal("tick")]), now: Schema.Int },
+  ClockStep: {}, ClockSet: { value: Schema.String },
   Meter: { meter: Meter }, Locate: { id: Schema.String },
   AddBoard: {}, Tool: { tool: Tool }, Pick: { id: Schema.String }, Hole: { address: Schema.String },
   PlaceChip: { chip: ChipChoice },
@@ -42,6 +47,7 @@ export type Act = typeof Act.Type;
 
 export function initialBench(bench = emptyBench()): Workbench {
   return {
+    play: stopped(),
     bench, past: [], future: [], selected: "", tool: "select", resume: "select", first: "", hover: "", contact: "",
     color: "green", drag: null, offset: { x: 0, y: 0 }, zoom: 1, notice: "", saved: true, replacing: false, hasCopy: false,
     filing: false, requires: [], stored: null, conflict: false, recovery: false, meter: idleMeter(), custom: null,
@@ -148,6 +154,21 @@ function step(m: Workbench, act: Act): Workbench {
   const board = b.boards.find(item => item.id === selected);
   const mounted = b.parts.find(p => p.part.id === selected);
   switch (act._tag) {
+    case "Control": return m; // The editor timestamps the request with a command.
+    case "ClockAt": {
+      if (m.filing || m.replacing || (act.request === "tick" && m.play.last === null)) return m;
+      const { ticks, next } = elapsed(m.play, act.request, act.now);
+      if (!ticks) return act.request === "tick" ? m : { ...m, play: next };
+      const { bench } = stepClock(b, ticks);
+      return { ...m, bench, play: next, notice: "", future: [],
+        past: m.play.checkpoint ? [...past.slice(-49), b] : past };
+    }
+    case "ClockStep": case "ClockSet": {
+      if (m.play.last !== null) return m;
+      const { bench } = act._tag === "ClockStep" ? stepClock(b, 1) : stepClock(b, 0, act.value);
+      return { ...m, bench, play: act._tag === "ClockStep" ? m.play : stopped(m.play.rate),
+        notice: "", past: [...past.slice(-49), b], future: [] };
+    }
     case "Motion": return { ...m, hover: act.hover, drag: m.drag && { ...m.drag, end: act.point } };
     case "Saved": return {
       ...m, replacing: false, saved: act.result === "saved", conflict: act.result === "conflict",
@@ -242,6 +263,16 @@ function step(m: Workbench, act: Act): Workbench {
 
 /** A failed placement leaves the first lead and last good layout available for correction. */
 export function updateBench(m: Workbench, act: Act): Workbench {
-  try { return step(m, act); }
-  catch (error) { return { ...m, drag: null, notice: error instanceof Error ? error.message : String(error) }; }
+  try {
+    const next = step(m, act);
+    if (act._tag !== "ClockAt" && act._tag !== "ClockStep" && next.bench !== m.bench) {
+      return { ...next, play: stopped(next.play.rate) };
+    }
+    if (next.play.last !== null && (next.filing || next.replacing || !next.saved)) {
+      return { ...next, play: { ...next.play, last: null } };
+    }
+    return next;
+  } catch (error) {
+    return { ...m, play: { ...m.play, last: null }, drag: null, notice: error instanceof Error ? error.message : String(error) };
+  }
 }

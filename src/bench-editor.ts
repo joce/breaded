@@ -1,5 +1,6 @@
-import { Effect, Schema } from "effect";
-import { Command } from "effect/ui";
+import { Effect, Schema, Stream } from "effect";
+import { Command, Subscription } from "effect/ui";
+import { Transport } from "./timepiece.js";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Bench } from "./bench.js";
 import { Files, Offline } from "./files.js";
@@ -14,6 +15,13 @@ import { chipTools } from "./chip-tools.js";
 import { Act, type Tool, Workbench, initialBench, updateBench } from "./workbench.js";
 
 const copyUrl = "?editor=schematic&copy=board";
+
+const now = Effect.sync(() => Math.floor(performance.now()));
+const Stamp = Command.make("TimeClockControl", { args: { request: Transport } }, ({ request }) =>
+  now.pipe(Effect.map(now => Act.ClockAt({ request, now }))));
+const refresh = Subscription.make("ClockRefresh", Stream.tick("250 millis").pipe(
+  Stream.mapEffect(() => now), Stream.map(now => Act.ClockAt({ request: "tick", now })),
+));
 
 export const restoreBench = Effect.try(() => {
   const text = browserStorage.getItem(keys.board);
@@ -102,18 +110,23 @@ export const BenchEditor = Html.component({
   name: "Breadboard", props: Workbench, model: Workbench, message: Act,
 }).make({
   init: $ => $.set($.props).run(Measure.make({ delta: 0 })),
-  subscriptions: $ => $.model.replacing || $.model.filing ? [] : [HtmlSubscription.onDocument("keydown", key, { preventDefault: true })],
+  subscriptions: $ => $.model.replacing || $.model.filing ? [] : [
+    HtmlSubscription.onDocument("keydown", key, { preventDefault: true }),
+    $.model.play.last !== null && refresh,
+  ],
   update: ($, act) => {
+    if (act._tag === "Control") return $.run(Stamp.make({ request: act.request }));
     if (act._tag === "View") return $.run(Measure.make({ delta: act.delta }));
     if (act._tag === "Generate") {
       if (!$.model.saved || !$.model.bench.parts.length) return $.model;
-      return $.run(Generate.make({ bench: $.model.bench, replace: $.model.replacing, requires: $.model.requires, stored: $.model.stored }));
+      return $.set({ ...$.model, play: { ...$.model.play, last: null } })
+        .run(Generate.make({ bench: $.model.bench, replace: $.model.replacing, requires: $.model.requires, stored: $.model.stored }));
     }
     const next = updateBench($.model, act);
     if (act._tag === "Imported" || act._tag === "Locate") return $.set(next).run(Measure.make({ delta: 0 }));
     if (next.bench === $.model.bench || next.recovery) return next;
     const text = draftText(boardFile(next.bench, next.requires));
-    if (!text) return { ...$.model, drag: null, notice: tooLarge };
+    if (!text) return { ...$.model, play: { ...$.model.play, last: null }, drag: null, notice: tooLarge };
     const save = $.set(next).run(Save.make({ text, stored: next.stored }));
     return act._tag === "AddBoard" || act._tag === "Load" || $.model.bench.boards.length !== next.bench.boards.length
       ? save.run(Measure.make({ delta: 0 })) : save;
