@@ -1,0 +1,118 @@
+{
+  "kind": "library",
+  "version": 1,
+  "chips": [
+    {
+      "id": "XOR_Table",
+      "name": "Exclusive OR",
+      "pins": [
+        {
+          "name": "A",
+          "number": 1,
+          "role": "input"
+        },
+        {
+          "name": "B",
+          "number": 2,
+          "role": "input"
+        },
+        {
+          "name": "Y",
+          "number": 3,
+          "role": "output"
+        },
+        {
+          "name": "GND",
+          "number": 4,
+          "role": "ground"
+        },
+        {
+          "name": "VCC",
+          "number": 8,
+          "role": "power"
+        }
+      ],
+      "model": {
+        "kind": "table",
+        "rows": [
+          {
+            "inputs": "00",
+            "outputs": "0"
+          },
+          {
+            "inputs": "01",
+            "outputs": "1"
+          },
+          {
+            "inputs": "10",
+            "outputs": "1"
+          },
+          {
+            "inputs": "11",
+            "outputs": "0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "XOR_Gates",
+      "name": "Exclusive OR",
+      "pins": [
+        {
+          "name": "A",
+          "number": 1,
+          "role": "input"
+        },
+        {
+          "name": "B",
+          "number": 2,
+          "role": "input"
+        },
+        {
+          "name": "Y",
+          "number": 3,
+          "role": "output"
+        },
+        {
+          "name": "GND",
+          "number": 4,
+          "role": "ground"
+        },
+        {
+          "name": "VCC",
+          "number": 8,
+          "role": "power"
+        }
+      ],
+      "model": {
+        "kind": "gates",
+        "gates": [
+          {
+            "op": "or",
+            "inputs": [
+              "A",
+              "B"
+            ],
+            "output": "either"
+          },
+          {
+            "op": "nand",
+            "inputs": [
+              "A",
+              "B"
+            ],
+            "output": "notBoth"
+          },
+          {
+            "op": "and",
+            "inputs": [
+              "either",
+              "notBoth"
+            ],
+            "output": "Y"
+          }
+        ]
+      }
+    }
+  ]
+}

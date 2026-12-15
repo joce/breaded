@@ -3,7 +3,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Device, type Circuit, type Report } from "./circuit.js";
 import { logicTrace, type LogicFrame } from "./digital.js";
-import { packagePins, type IC } from "./packages.js";
+import { ls00Gates, packagePins, partNumber, type IC } from "./packages.js";
 
 const meanings = { "0": "Low", "1": "High", X: "Unknown", Z: "Floating" };
 export function pinout<M>(h: Html.H<M>, part: IC, report: Report, holes?: readonly string[]) {
@@ -12,13 +12,13 @@ export function pinout<M>(h: Html.H<M>, part: IC, report: Report, holes?: readon
     const p = pins[i]!;
     const value = report.logic?.pins[part.id + "." + p.number];
     return h.div.children(
-      h.span.children(String(p.number)), h.strong.children(p.name),
+      h.span.children(String(p.number)), h.strong.attr("title", p.name).children(p.name),
       h.span.class("bit bit-" + value).attr("title", value ? meanings[value] : "Unavailable").children(value ?? "—"),
       holes ? h.small.children(holes[i]) : null,
     );
   }
   return h.section.class("pinout").attr("aria-label", part.id + " pinout").children(
-    h.strong.children(part.id + " · " + part.chip),
+    h.strong.children(part.id + " · " + partNumber(part)),
     h.div.class("chip-grid").children(...pins.slice(0, pins.length / 2).flatMap((_, i) => [contact(i), contact(pins.length - 1 - i)])),
     h.small.children("0 low · 1 high · X unknown · Z floating"),
   );
@@ -38,17 +38,18 @@ type H = Html.H<typeof Event.Type>;
 function plot(h: H, frames: LogicFrame[], pins: string[], until: number, cursor: number) {
   const x = (time: number) => 112 + 640 * time / until;
   const width = until / 4;
-  return h.svg.attrs({ class: "scope-plot", viewBox: "0 0 800 250", "aria-label": "Pin levels over time" }).children(
+  const height = pins.length * 70;
+  return h.svg.attrs({ class: "scope-plot", viewBox: "0 0 800 " + (height + 40), "aria-label": "Pin levels over time" }).children(
     ...[0, 1, 2, 3, 4].map(i => h.g.attr("transform", "translate(" + x(i * width) + " 0)").children(
-      h.path.attrs({ d: "M0 10V211", stroke: "#45615a", "stroke-dasharray": "4 5" }),
-      h.svgText.attrs({ y: "235", "text-anchor": "middle" }).children(i * width + " ns"),
+      h.path.attrs({ d: "M0 10V" + height, stroke: "#45615a", "stroke-dasharray": "4 5" }),
+      h.svgText.attrs({ y: String(height + 25), "text-anchor": "middle" }).children(i * width + " ns"),
     )),
     ...pins.map((pin, row) => {
       const color = row === pins.length - 1 ? "#ffbf68" : "#79edc5";
       const y = (value: string) => value === "0" ? 44 : value === "1" ? 10 : 27;
       const steps = frames.filter((f, i) => i === 0 || f.pins[pin] !== frames[i - 1]!.pins[pin]);
       return h.g.attr("transform", "translate(0 " + (row * 70 + 10) + ")").children(
-        h.svgText.attrs({ x: "4", y: "32", fill: color, "font-size": "17" }).children(pin),
+        h.svgText.attrs({ x: "4", y: "32", fill: color, "font-size": "17" }).children(pin.length > 9 ? "…" + pin.slice(-8) : pin),
         ...steps.map(({ time, pins }, i) => {
           const value = pins[pin]!, left = x(time), right = x(steps[i + 1]?.time ?? until);
           const prev = steps[i - 1]?.pins[pin] ?? value;
@@ -63,16 +64,23 @@ function plot(h: H, frames: LogicFrame[], pins: string[], until: number, cursor:
         }),
       );
     }),
-    h.path.attrs({ d: "M" + x(cursor) + " 4V212", stroke: "white", "stroke-width": "2" }),
+    h.path.attrs({ d: "M" + x(cursor) + " 4V" + height, stroke: "white", "stroke-width": "2" }),
   );
 }
 
 function display(h: H, circuit: Circuit, state: State) {
   const { cursor, until } = state;
-  const groups = circuit.parts.filter(p => p.kind === "ic").flatMap(p =>
-    [[1, 2, 3], [4, 5, 6], [10, 9, 8], [13, 12, 11]].map((numbers, i) => ({
-      label: p.id + " · NAND " + (i + 1), pins: numbers.map(n => p.id + "." + n),
-    })));
+  const groups = circuit.parts.filter(p => p.kind === "ic").flatMap(p => {
+    const pin = (n: number) => p.id + "." + n;
+    if (p.chip === "74LS00") return ls00Gates.map((numbers, i) => ({
+      label: p.id + " · NAND " + (i + 1), pins: numbers.map(pin),
+    }));
+    const contacts = packagePins(p);
+    const inputs = contacts.filter(c => c.role === "input").map(c => pin(c.number));
+    return contacts.filter(c => c.role === "output").map(c => ({
+      label: p.id + " · " + c.name, pins: [...inputs, pin(c.number)],
+    }));
+  });
   const { pins } = groups[state.group]!;
   const option = (n: number, label: string) => h.option.attr("value", String(n)).children(label);
   const controls = h.div.class("row").children(

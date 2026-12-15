@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import type { Device } from "./circuit.js";
-import { packagePins, pinOffset, type IC } from "./packages.js";
+import { packagePins, partNumber, pinOffset, type IC } from "./packages.js";
 
 const accent = "#12725b";
 const ink = "#243b38";
@@ -75,7 +75,7 @@ function artwork<M>(h: Html.H<M>, part: Device, lit: boolean, turn: number) {
 
 function chipGlyph<M>(h: Html.H<M>, part: IC, turn: number, selected: boolean) {
   const pins = packagePins(part), half = pins.length * 10;
-  const title = part.id + " · " + part.chip;
+  const title = part.id + " · " + partNumber(part);
   const label = (x: number, y: number, value: string, size: number, fill: string) => h.svgText.attrs({
     x: String(x), y: String(y + 5), fill, "font-size": String(size), "text-anchor": "middle",
     "font-family": "var(--mono)", "font-weight": "600", transform: turn === 2 ? "rotate(180 " + x + " " + y + ")" : "",
@@ -89,7 +89,8 @@ function chipGlyph<M>(h: Html.H<M>, part: IC, turn: number, selected: boolean) {
       return h.g.children(
         h.path.attrs({ d: "M" + x + " " + y + "H" + dir * 70, stroke: ink, "stroke-width": "2.5" }),
         label(dir * 84, y - 12, String(number), 12, "#46695d"),
-        label(dir * 43, y, name, 15, role === "output" ? "#a14514" : role === "power" ? "#b72d39" : ink),
+        label(dir * 38, y, name.length > 7 ? name.slice(0, 6) + "…" : name, name.length > 5 ? 12 : 15,
+          role === "output" ? "#a14514" : role === "power" ? "#b72d39" : role === "nc" ? "#788782" : ink),
       );
     }),
   );

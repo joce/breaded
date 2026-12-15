@@ -30,6 +30,25 @@ button:hover, .export:hover { background: #edf2ed; color: var(--green) }
 .icon { width: 18px; height: 18px; flex-shrink: 0 }
 .offline { font-size: 12px; color: var(--green); margin-right: 9px; white-space: nowrap }
 .file-controls dialog { width: min(92vw, 520px); max-height: 90vh; overflow: auto }
+.file-controls dialog.building { width: min(96vw, 760px) }
+.chip-shelf p { font-size: 14px; line-height: 1.45; color: #53665f }
+.chip-item {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px;
+  border-top: 1px solid var(--rule); padding: 12px 0; align-items: center;
+}
+.chip-item > div { display: grid; gap: 3px; overflow-wrap: anywhere }
+.chip-item strong { font: 650 15px var(--mono) }
+.chip-item span { font-size: 14px }
+.chip-item small { color: #527064 }
+.chip-item button { color: #14634f; border: 1px solid #b8d5ca; background: #eff9f3 }
+.library-text { border-top: 1px solid var(--rule); padding: 14px 0 }
+.library-text summary { color: #366557; font-size: 14px; font-weight: 600; cursor: pointer }
+.library-text textarea { margin-top: 10px }
+.compare-chips { margin: 8px 0 16px; overflow-wrap: anywhere }
+.compare-chips strong { color: var(--green); font-weight: 600 }
+.compare-options { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px }
+.compare-chips select { min-width: 0; color: inherit; background: white; border: 1px solid #becfc3; border-radius: 6px }
+.compare-chips .mismatch { background: #fff2e1; color: #923200 }
 .file-controls nav { display: flex; margin: 15px 0; width: 100% }
 .file-controls nav button { flex: 1; font-size: 14px }
 .file-controls .file-body p { margin: 12px 0; overflow-wrap: anywhere }

@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { baseHole, occupiedHoles, type Color } from "./bench.js";
 import { Analyzer, pinout } from "./logic-panel.js";
+import { partNumber } from "./packages.js";
 import { sides } from "./circuit.js";
 import { type Analysis, colors } from "./bench-canvas.js";
 import { format, instruments, troubleshooting } from "./multimeter.js";
@@ -16,7 +17,7 @@ export function benchHint(m: Workbench) {
   if (m.meter.picking) return "Click a hole for the " + m.meter.picking + " lead. Esc cancels.";
   if (!m.bench.boards.length) return "Add a breadboard to begin.";
   if (m.tool === "pan") return "Drag to pan. Press Esc to resume " + m.resume + ".";
-  if (m.tool === "ic") return "Place pin 1 at the center gap. Use row e toward higher column numbers or f toward lower ones.";
+  if (m.tool === "ic") return (m.custom?.id ?? "74LS00") + " · Place pin 1 at the center gap. Use row e toward higher column numbers or f toward lower ones.";
   if (m.tool === "move") return "Choose a new hole for " + m.selected +
     (m.bench.parts.some(p => p.part.id === m.selected && p.part.kind === "ic") ? ".1." : ".a.") + " The remaining leads move with it.";
   if (m.tool === "from" || m.tool === "to") return "Choose a free hole for this end of " + m.selected + ".";
@@ -110,7 +111,7 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
       .on("input", ({ value }) => Act.Pick({ id: value })).children(
         h.option.attr("value", "").children("Workbench overview"),
         ...b.boards.map(board => option(board.id, "Breadboard")),
-        ...b.parts.map(p => option(p.part.id, names[p.part.kind])),
+        ...b.parts.map(({ part }) => option(part.id, part.kind === "ic" ? partNumber(part) : names[part.kind])),
         ...b.jumpers.map(w => option(w.id, w.from + " → " + w.to)),
       ) : null,
     placing ? h.div.class("place-hint").children(h.strong.children(benchHint(m)),

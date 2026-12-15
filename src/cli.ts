@@ -11,6 +11,8 @@ import { measure } from "./measure.js";
 import { advice } from "./advice.js";
 import { simulate } from "./transient.js";
 import { logicTrace } from "./digital.js";
+import { checkLibrary } from "./library.js";
+import { compareChips } from "./compare.js";
 
 const attempt = <A>(task: () => A) => Effect.try({
   try: task,
@@ -20,12 +22,14 @@ const attempt = <A>(task: () => A) => Effect.try({
 const run = Effect.gen(function* () {
   const args = process.argv.slice(2);
   const mode = args[0]?.startsWith("--") ? args.shift() : undefined;
-  const probes = args.splice(0, mode === "--measure" ? 3 : mode === "--scope" ? 2 : mode === "--logic" ? 1 : 0);
+  const probes = args.splice(0, mode === "--measure" ? 3 : mode === "--scope" || mode === "--compare" ? 2 : mode === "--logic" ? 1 : 0);
   if (args.length > 1 || (mode && !args.length)) {
     return yield* Effect.fail(new Error("Expected one JSON argument or - for stdin."));
   }
   const input = args[0] === "-" ? yield* attempt(() => readFileSync(0, "utf8")) : args[0];
   if (input === undefined) return evaluate(defaults);
+  if (mode === "--compare") return yield* attempt(() =>
+    compareChips(checkLibrary(JSON.parse(input)), probes[0]!, probes[1]!));
   if (mode === "--measure" || mode === "--scope" || mode === "--logic") return yield* attempt(() => {
     const value = JSON.parse(input);
     function schematic() {

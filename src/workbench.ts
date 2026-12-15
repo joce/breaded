@@ -4,7 +4,7 @@ import {
   Bench, Color, type Jumper, checkBench, emptyBench, holePosition, mountDip, movePart, occupiedHoles, removeItem, rotatePart,
 } from "./bench.js";
 import { Point } from "./drawing.js";
-import { Device } from "./circuit.js";
+import { Definition, Device } from "./circuit.js";
 import { defaultDevice, unusedId } from "./sketch.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 
@@ -15,6 +15,7 @@ export const Workbench = Schema.Struct({
   meter: Meter,
   bench: Bench, past: Schema.Array(Bench), future: Schema.Array(Bench),
   selected: Schema.String, tool: Tool, resume: Tool, first: Schema.String, color: Color,
+  custom: Schema.NullOr(Definition),
   hover: Schema.String, contact: Schema.String, drag: Schema.NullOr(Drag),
   offset: Point, zoom: Schema.Finite, notice: Schema.String, saved: Schema.Boolean,
   replacing: Schema.Boolean, hasCopy: Schema.Boolean,
@@ -25,6 +26,7 @@ export type Workbench = typeof Workbench.Type;
 export const Act = UiSchema.TaggedEnum({
   Meter: { meter: Meter }, Locate: { id: Schema.String },
   AddBoard: {}, Tool: { tool: Tool }, Pick: { id: Schema.String }, Hole: { address: Schema.String },
+  PlaceChip: { chip: Definition },
   Drag: { id: Schema.String, at: Point, index: Schema.Int }, Motion: { point: Point, hover: Schema.String },
   Up: { point: Point }, Clear: {}, Cancel: {}, Rotate: {}, Flip: {}, Split: {}, Delete: {},
   Color: { color: Color }, ResetRoute: {}, Bend: {}, Toggle: {}, Value: { value: Schema.Finite },
@@ -33,7 +35,7 @@ export const Act = UiSchema.TaggedEnum({
   Saved: { result: Schema.Literals(["saved", "conflict", "blocked"]), text: Schema.String },
   Files: { open: Schema.Boolean },
   Imported: { bench: Bench, requires: Schema.Array(Schema.String), stored: Schema.String },
-  Generate: {}, Replace: {}, CopyError: {}, Copied: {},
+  Generate: {}, Replace: {}, CopyError: {}, CopyTooLarge: {}, Copied: {},
 });
 export type Act = typeof Act.Type;
 
@@ -41,12 +43,12 @@ export function initialBench(bench = emptyBench()): Workbench {
   return {
     bench, past: [], future: [], selected: "", tool: "select", resume: "select", first: "", hover: "", contact: "",
     color: "green", drag: null, offset: { x: 0, y: 0 }, zoom: 1, notice: "", saved: true, replacing: false, hasCopy: false,
-    filing: false, requires: [], stored: null, conflict: false, recovery: false, meter: idleMeter(),
+    filing: false, requires: [], stored: null, conflict: false, recovery: false, meter: idleMeter(), custom: null,
   };
 }
 
 function reset(m: Workbench, selected = ""): Workbench {
-  return { ...m, selected, tool: "select", resume: "select", hover: "", contact: "", first: "", drag: null, notice: "",
+  return { ...m, selected, tool: "select", custom: null, resume: "select", hover: "", contact: "", first: "", drag: null, notice: "",
     meter: { ...m.meter, picking: "" } };
 }
 
@@ -70,7 +72,8 @@ function chooseHole(m: Workbench, address: string): Workbench {
   if (tool === "move") return change(m, movePart(bench, selected, address));
   if (tool === "from" || tool === "to") return replaceWire(m, w => ({ ...w, [tool]: address }));
   if (tool === "ic") {
-    const item = mountDip(defaultDevice(tool, idFor(bench)), address);
+    const chip = m.custom ?? "74LS00";
+    const item = mountDip({ kind: "ic", id: idFor(bench)("U"), chip }, address);
     return change(m, { ...bench, parts: [...bench.parts, item] }, item.part.id);
   }
   if (bench.parts.some(p => occupiedHoles(p).includes(address)) ||
@@ -150,6 +153,7 @@ function step(m: Workbench, act: Act): Workbench {
       stored: act.result === "saved" ? act.text : m.stored,
     };
     case "Files": return { ...m, filing: act.open };
+    case "PlaceChip": return { ...reset(m), tool: "ic", custom: act.chip, filing: false };
     case "Imported": return {
       ...initialBench(act.bench), stored: act.stored, requires: act.requires, hasCopy: m.hasCopy,
     };
@@ -158,6 +162,7 @@ function step(m: Workbench, act: Act): Workbench {
     case "Generate": return m;
     case "Replace": return { ...m, replacing: true };
     case "CopyError": return { ...m, replacing: false, notice: "Could not create a copy. Check browser storage and try again." };
+    case "CopyTooLarge": return { ...m, replacing: false, notice: "The schematic copy exceeds 2 MiB or 24,000 elements. Simplify the board first." };
     case "Copied": return { ...m, replacing: false };
     case "Cancel": return m.replacing ? { ...m, replacing: false }
       : m.tool === "pan" ? { ...m, tool: m.resume, drag: null } : reset(m);
@@ -177,7 +182,7 @@ function step(m: Workbench, act: Act): Workbench {
     case "Tool": {
       if (act.tool === "pan") return m.tool === "pan"
         ? { ...m, tool: m.resume, drag: null } : { ...m, tool: "pan", resume: m.tool, drag: null, meter: { ...m.meter, picking: "" } };
-      if (m.tool === "pan" && act.tool === m.resume) return { ...m, tool: m.resume, drag: null };
+      if (m.tool === "pan" && act.tool === m.resume && !m.custom) return { ...m, tool: m.resume, drag: null };
       return { ...reset(m, ["from", "to", "move"].includes(act.tool) ? selected : ""), tool: act.tool };
     }
     case "Meter": return { ...reset(m, selected), meter: act.meter };
@@ -206,7 +211,7 @@ function step(m: Workbench, act: Act): Workbench {
       if (!mounted) return m;
       const p = mounted.part;
       if (act._tag === "Value" && act.value <= 0 && p.kind !== "source") return { ...m, notice: "Enter a positive value." };
-      const part = act._tag === "Configure" && act.part.id === p.id && act.part.kind === p.kind ? act.part
+      const part = act._tag === "Configure" && p.kind !== "ic" && act.part.id === p.id && act.part.kind === p.kind ? act.part
         : act._tag === "Toggle" && p.kind === "switch" ? { ...p, closed: !p.closed }
         : act._tag === "Value" && p.kind === "source" ? { ...p, volts: act.value }
         : act._tag === "Value" && p.kind === "resistor" ? { ...p, ohms: act.value }

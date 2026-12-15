@@ -1,12 +1,12 @@
 import * as Schema from "effect/Schema";
 import { Id } from "./identity.js";
 
-const Pin = Schema.Struct({
+export const Pin = Schema.Struct({
   name: Id,
   number: Schema.Int.check(Schema.isGreaterThan(0)),
   role: Schema.Literals(["input", "output", "power", "ground"]),
 });
-const Gate = Schema.Struct({
+export const Gate = Schema.Struct({
   op: Schema.Literals(["and", "or", "not", "xor", "nand", "nor", "xnor"]),
   inputs: Schema.Array(Id),
   output: Id,

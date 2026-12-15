@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Device, pinsOf, sides } from "./circuit.js";
+import { Definition, Device, pinsOf, sides } from "./circuit.js";
+import type { Chip } from "./library.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 import { Drawing, Point, blank, checkDrawing, path, remove, split, terminal } from "./drawing.js";
 
@@ -18,6 +19,7 @@ export const Sketch = Schema.Struct({
   past: Schema.Array(Drawing),
   future: Schema.Array(Drawing),
   tool: Tool,
+  custom: Schema.NullOr(Definition),
   selected: Schema.String,
   pending: Schema.NullOr(Pending),
   drag: Schema.NullOr(Drag),
@@ -31,6 +33,7 @@ export type Sketch = typeof Sketch.Type;
 export const Action = UiSchema.TaggedEnum({
   Meter: { meter: Meter }, Locate: { id: Schema.String },
   Tool: { tool: Tool },
+  PlaceChip: { chip: Definition },
   Down: { point: Point, target: Schema.String, index: Schema.Int },
   Motion: { point: Point },
   Up: { point: Point },
@@ -56,7 +59,7 @@ export function start(drawing = blank()): Sketch {
   return {
     drawing, copy: false, stored: null, conflict: false, past: [], future: [], selected: "", tool: "select", drag: null, pending: null,
     cursor: { x: 400, y: 340 }, zoom: 1, offset: { x: 0, y: 0 }, notice: "", saved: true,
-    filing: false, requires: [], recovery: false, meter: idleMeter(),
+    filing: false, requires: [], recovery: false, meter: idleMeter(), custom: null,
   };
 }
 
@@ -82,7 +85,7 @@ function nextId(drawing: Drawing, prefix: string) {
 function commit(m: Sketch, drawing: Drawing, selected: string): Sketch {
   return {
     ...m, drawing, selected, past: [...m.past.slice(-49), m.drawing], future: [],
-    drag: null, pending: null, tool: "select", notice: "",
+    drag: null, pending: null, tool: "select", custom: null, notice: "",
   };
 }
 
@@ -97,7 +100,8 @@ function endpoint(m: Sketch, id: string, drawing = m.drawing): Sketch {
   return commit(m, { ...drawing, wires: [...drawing.wires, wire] }, wire.id);
 }
 
-export function newPart(drawing: Drawing, kind: Device["kind"]): Device {
+export function newPart(drawing: Drawing, kind: Device["kind"], chip?: Chip | null): Device {
+  if (kind === "ic" && chip) return { kind, id: nextId(drawing, "U"), chip };
   return defaultDevice(kind, prefix => nextId(drawing, prefix));
 }
 
@@ -195,7 +199,7 @@ function press(m: Sketch, { target, index, point }: Extract<Action, { _tag: "Dow
     const id = nextId(d, "J");
     return commit(m, { ...d, junctions: [...d.junctions, { id, at }] }, id);
   }
-  const part = newPart(d, tool);
+  const part = newPart(d, tool, m.custom);
   return commit(m, { ...d, symbols: [...d.symbols, { at, part, turn: 0 }] }, part.id);
 }
 
@@ -222,7 +226,7 @@ export function preview(m: Sketch) {
 function change(m: Sketch, msg: Action): Sketch {
   const { drawing: d, selected, past, future } = m;
   const symbol = d.symbols.find(s => s.part.id === selected);
-  const idle = { ...m, drag: null, pending: null, tool: "select" as const, meter: { ...m.meter, picking: "" as const } };
+  const idle = { ...m, drag: null, pending: null, tool: "select" as const, custom: null, meter: { ...m.meter, picking: "" as const } };
   switch (msg._tag) {
     case "Meter": return { ...idle, meter: msg.meter };
     case "Files": return { ...m, filing: msg.open };
@@ -234,6 +238,7 @@ function change(m: Sketch, msg: Action): Sketch {
       stored: msg.result === "saved" ? msg.text : m.stored,
     };
     case "View": return m;
+    case "PlaceChip": return { ...idle, selected: "", tool: "ic", filing: false, custom: msg.chip };
     case "Tool": return { ...idle, tool: msg.tool, selected: "" };
     case "Locate": case "Select": return { ...idle, selected: msg.id };
     case "Cancel": return { ...idle, selected: "" };
@@ -268,7 +273,7 @@ function change(m: Sketch, msg: Action): Sketch {
       if (!symbol) return m;
       const p = symbol.part;
       let part = p;
-      if (msg._tag === "Configure" && msg.part.id === p.id && msg.part.kind === p.kind) part = msg.part;
+      if (msg._tag === "Configure" && p.kind !== "ic" && msg.part.id === p.id && msg.part.kind === p.kind) part = msg.part;
       let turn = symbol.turn;
       if (msg._tag === "Rotate") turn = (turn + 1) % 4;
       if (msg._tag === "Toggle" && p.kind === "switch") part = { ...p, closed: !p.closed };
