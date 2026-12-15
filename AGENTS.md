@@ -34,6 +34,14 @@ See [product goals](docs/product.md) and [architecture](docs/architecture.md).
   checks that failed or could not run.
 - Run Python scripts with `uv run python`.
 
+## Before merging a pull request
+
+Wait for CI and the GitHub review to finish on the current head commit.
+Read the review summaries, conversation and inline threads. Fix valid
+findings with regression tests, explain any disagreement with evidence
+and resolve addressed threads. After each push, repeat these checks.
+Merge only the verified commit.
+
 ## Coordinating agents
 
 The lead owns design, task decomposition, integration and final verification.
