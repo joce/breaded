@@ -163,7 +163,7 @@ export function dipBody<M>(
   const edge = half + 9;
   const id = part.id.length > 5 ? part.id.slice(0, 4) + "…" : part.id;
   const display = isDisplay(part.chip);
-  const ink = { input: "#e7ece8", output: "#a6e9c8", analog: "#ffe0a3", power: "#ffae98", ground: "#a4d3ff",
+  const ink = { input: "#e7ece8", output: "#a6e9c8", io: "#d9c1ff", analog: "#ffe0a3", power: "#ffae98", ground: "#a4d3ff",
     nc: "#9aadae", segment: "#d9dfe1", common: part.chip === "SEG7-CA" ? "#ffae98" : "#a4d3ff" };
   const max = Math.floor((edge * 2 - 23) / 7.5);
   const full = id + " " + partNumber(part);

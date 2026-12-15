@@ -43,7 +43,10 @@ function clockChain(circuit: Circuit) {
   drive(supply.id + ".b");
   const chips = circuit.parts.filter(p => p.kind === "ic");
   for (const chip of chips) for (const pin of packagePins(chip)) {
-    if (pin.role === "output") drive(chip.id + "." + pin.number);
+    const terminal = (n: number) => net(chip.id + "." + n);
+    if (chip.chip === "74LS173A" && (terminal(1) === power || terminal(2) === power)) continue;
+    if (chip.chip === "74LS245" && (terminal(19) === power || terminal(1) === (pin.number < 10 ? power : ground))) continue;
+    if (pin.role === "output" || pin.role === "io") drive(chip.id + "." + pin.number);
   }
 
   // A missing time-base jumper can still leave a unique carry chain.

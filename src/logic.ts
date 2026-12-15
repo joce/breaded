@@ -8,6 +8,8 @@ export type Gate = {
   pin: string;
   net: string;
   inputs: readonly string[];
+  /** Start disconnected until the first enable and direction decision. */
+  triState?: boolean;
   cell?: Cell;
   // A combinational gate reads its inputs. A cell output reads the sampled state.
   evaluate: (values: readonly Level[]) => Level;
@@ -38,7 +40,7 @@ function prepare(gates: readonly Gate[], drives: readonly Drive[]) {
   const pins = new Map<string, Driver>();
   const nets = new Set<string>();
   const cells = new Map<Cell, { inputs: readonly string[]; state?: readonly Level[] }>();
-  for (const { pin, net, inputs, rise, fall, evaluate, cell } of gates) {
+  for (const { pin, net, inputs, rise, fall, evaluate, cell, triState } of gates) {
     if (pins.has(pin)) throw new Error(`Duplicate gate output pin ${pin}.`);
     if (![rise, fall].every(n => Number.isSafeInteger(n) && n > 0)) {
       throw new Error(`Gate ${pin} needs positive whole nanosecond delays.`);
@@ -51,7 +53,7 @@ function prepare(gates: readonly Gate[], drives: readonly Drive[]) {
         throw new Error(`Outputs sharing state must sample the same inputs at ${pin}.`);
       }
     }
-    pins.set(pin, { pin, net, value: "X", weak: false });
+    pins.set(pin, { pin, net, value: triState ? "Z" : "X", weak: false });
     nets.add(net);
     for (const input of inputs) nets.add(input);
   }

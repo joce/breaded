@@ -1,7 +1,8 @@
 import type { Circuit, Device, Diagnostic, Report } from "./circuit.js";
 import { prepare, type Part, type Reading } from "./dc.js";
 import { nand, simulateLogic, type Drive, type Gate, type Level } from "./logic.js";
-import { isDecoder, isDisplay, isPair, ls00Gates, packagePins, type IC } from "./packages.js";
+import { isDataPart, isDecoder, isDisplay, isPair, ls00Gates, packagePins, type IC } from "./packages.js";
+import { dataGates } from "./ls-data.js";
 import { pairGates } from "./pair.js";
 import { counterGates } from "./counter.js";
 import { connectDisplays, decoderGates, decoderLimit, illuminated, segmentDrop } from "./segments.js";
@@ -12,6 +13,8 @@ import { timerEdges, type Manual } from "./timer.js";
 export type LogicFrame = {
   time: number;
   pins: Record<string, Level>;
+  /** A tri-state pin can read a value on the bus while driving Z itself. */
+  drives?: Record<string, Level>;
   displays?: Record<string, { lit: string; digit: number | null }>;
 };
 type Supply = Extract<Device, { kind: "source" }> & { a: string; b: string };
@@ -22,6 +25,7 @@ const ttl = (v: number): Level => v <= 0.8 + margin ? "0" : v >= 2 - margin ? "1
 function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
   const pin = (n: number) => part.id + "." + n;
   if (part.chip === "NE555" || isDisplay(part.chip)) return [];
+  if (isDataPart(part.chip)) return dataGates(part.id, part.chip, net);
   if (part.chip === "BCD10") return counterGates(part.id, net);
   if (isPair(part.chip)) return pairGates(part.id, net, part.chip === "COUNT60" ? 60 : 24, part.preset ?? 0, part.carry);
   if (isDecoder(part.chip)) return decoderGates(part.id, net, part.chip === "BCD-CA");
@@ -139,7 +143,7 @@ function compile(circuit: Circuit) {
     // capacitive loads on other digital pins.
     const touches = (pin: string) => net(pin) === c.a || net(pin) === c.b;
     if (terminals.some(p => unpowered.has(p.part) && [2, 5, 6].includes(p.number) && touches(p.pin))
-        && !terminals.some(p => p.role === "output" && touches(p.pin))) continue;
+        && !terminals.some(p => (p.role === "output" || p.role === "io") && touches(p.pin))) continue;
     throw new Error("Use " + c.id + " only as a 555 timing or control capacitor in a logic circuit.");
   }
   const outputs = [...gates, ...clocks];
@@ -148,32 +152,44 @@ function compile(circuit: Circuit) {
   const direct = new Set([ground, ...supplies.map(s => s.a)]);
   const parallel = direct.size <= supplies.length;
   if (parallel) diagnostics.push({ code: "SolverError", message: "Separate shorted or parallel voltage sources to measure current." });
-  for (const gate of outputs) if (direct.has(gate.net)) {
+  for (const gate of outputs) if (direct.has(gate.net) && !("triState" in gate && gate.triState)) {
     diagnostics.push({ code: "SolverError", pin: gate.pin, net: gate.net,
       message: gate.pin + " is wired directly to a supply rail. Disconnect the output from the rail." });
-  }
-  // Passive loads may influence a distinct input. A one-way solve cannot
-  // infer that threshold from the supplies alone. Stop at stiff rails.
-  const driven = new Set(outputs.map(g => g.net));
-  const dependent = new Set([...driven].filter(node => !direct.has(node)));
-  const loads = led ? [...resistors, led] : resistors;
-  for (const node of dependent) {
-    for (const { a, b } of loads) {
-      if (node === a && !direct.has(b)) dependent.add(b);
-      if (node === b && !direct.has(a)) dependent.add(a);
-    }
-  }
-  for (const p of terminals) {
-    if (p.role !== "input") continue;
-    const name = net(p.pin);
-    if (dependent.has(name) && !driven.has(name)) {
-      throw new Error(p.pin + " receives a gate output through a load. Use a direct wire between logic pins.");
-    }
   }
   return { net, links, terminals, supplies, ground, gates, clocks, outputs, missingTimer,
     direct, parallel, resistors, led, diagnostics, displays, decoderRails };
 }
 type Network = ReturnType<typeof compile>;
+
+function listening(p: Network["terminals"][number], pins: LogicFrame["pins"]) {
+  if (p.role !== "io") return p.role === "input";
+  // Only the receiving side of an enabled 74LS245 needs a defined level.
+  return pins[p.part + ".19"] === "0" && pins[p.part + ".1"] === (p.number < 10 ? "1" : "0");
+}
+
+// The passive input solve cannot predict a signal delivered through a
+// load by another gate. A released transceiver does not make a net stiff.
+function checkLoads(n: Network, frames: LogicFrame[]) {
+  const loads = n.led ? [...n.resistors, n.led] : n.resistors;
+  if (!loads.length) return;
+  for (const p of n.terminals) {
+    if (p.role !== "input" && p.role !== "io") continue;
+    const name = n.net(p.pin);
+    if (n.direct.has(name)) continue;
+    const peers = new Set([name]);
+    for (const node of peers) for (const { a, b } of loads) {
+      if (a === node && !n.direct.has(b)) peers.add(b);
+      if (b === node && !n.direct.has(a)) peers.add(a);
+    }
+    if (peers.size === 1) continue;
+    const own = n.outputs.filter(g => g.net === name);
+    const remote = n.outputs.filter(g => g.net !== name && peers.has(g.net));
+    if (remote.length && frames.some(f => listening(p, f.pins) &&
+        !own.some(g => f.drives?.[g.pin] !== "Z") && remote.some(g => f.drives?.[g.pin] !== "Z"))) {
+      throw new Error(p.pin + " receives a gate output through a load. Use a direct wire between logic pins.");
+    }
+  }
+}
 
 // Use the same fixed-drop test for signal bias and meter readings. A
 // floating end or a reverse-biased LED leaves the open solution intact.
@@ -265,18 +281,28 @@ function run(n: Network, until: number, dc: boolean, manual?: Manual) {
     diagnostics.push({ ...warning, ...(owner ? { part: owner.part, pin: owner.pin } : {}) });
   }
   const digital = terminals.filter(p => p.role !== "analog");
-  const frames = result.frames.map(({ time, levels }): LogicFrame => {
+  const ports = gates.filter(g => g.triState);
+  for (const { pin, net: name } of ports) {
+    if (n.direct.has(name) && result.frames.some(frame => frame.drivers[pin] !== "Z")) {
+      diagnostics.push({ code: "SolverError", pin, net: name,
+        message: pin + " drives a supply rail. Disable its output or disconnect it from the rail." });
+    }
+  }
+  const frames = result.frames.map(({ time, levels, drivers }): LogicFrame => {
     const pins = Object.fromEntries(digital.map(p => {
       const name = net(p.pin);
       return [p.pin, Object.hasOwn(levels, name) ? levels[name]! : "Z"] as const;
     }));
-    if (!n.displays.length) return { time, pins };
-    const displays = Object.fromEntries(n.displays.map(screen => [screen.id, illuminated(screen, levels, pins, dc ? 0 : time)]));
-    return { time, pins, displays };
+    const frame: LogicFrame = { time, pins };
+    if (ports.length) frame.drives = Object.fromEntries(ports.map(({ pin }) => [pin, drivers[pin]!]));
+    if (n.displays.length) frame.displays = Object.fromEntries(n.displays.map(screen =>
+      [screen.id, illuminated(screen, levels, pins, dc ? 0 : time)]));
+    return frame;
   });
+  checkLoads(n, frames);
   const last = frames.at(-1)!;
   for (const p of terminals) {
-    if (p.role !== "input") continue;
+    if (!listening(p, last.pins)) continue;
     const value = last.pins[p.pin];
     const floating = value === "Z";
     if (floating || value === "X") diagnostics.push({
@@ -297,7 +323,7 @@ export function logicTrace(circuit: Circuit, until: number, manual?: Manual) {
 
 // One-way mixed model. Drive the load at typical TTL output voltages, then
 // measure its current. Never invent an analog voltage for an unknown output.
-function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Reading | null {
+function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>, drives?: LogicFrame["drives"]): Reading | null {
   if (!n.ground || n.parallel || n.missingTimer) return null;
   // Restore the two sides of each switch so its branch current is measurable.
   const ends = (id: string) => ({ a: circuit.connections[id + ".a"]!, b: circuit.connections[id + ".b"]! });
@@ -335,6 +361,7 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
   const loads = new Set([...n.resistors, ...(n.led ? [n.led] : [])].flatMap(p => [p.a, p.b]));
   const unloaded = new Map<string, number>();
   for (const gate of n.outputs) {
+    if (drives?.[gate.pin] === "Z") continue;
     const value = levels[gate.net]!;
     if (n.direct.has(gate.net)) return null;
     if (used.has(gate.net)) {
@@ -390,6 +417,7 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
     });
   }
   for (const gate of n.outputs) {
+    if (drives?.[gate.pin] === "Z") continue;
     const v = unloaded.get(gate.net);
     if (v === undefined) continue;
     solution.volts.set(gate.net, v);
@@ -412,9 +440,9 @@ export function inspectLogic(circuit: Circuit): Report {
   try {
     const n = compile(circuit);
     report.diagnostics = n.diagnostics;
-    const { frames, levels } = run(n, 10 * (n.gates.length + 1), true);
+    const { frames, levels } = run(n, 18 * (n.gates.length + 1), true);
     report.logic = frames.at(-1)!;
-    report.measurements = loaded(n, circuit, levels);
+    report.measurements = loaded(n, circuit, levels, report.logic.drives);
   } catch (error) {
     report.diagnostics.push({ code: "SolverError", message: error instanceof Error ? error.message : String(error) });
   }

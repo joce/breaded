@@ -47,7 +47,7 @@ export function connectDisplays(
   const connected = new Map<string, number>();
   for (const part of chips) for (const pin of packagePins(part)) {
     const name = net(part.id + "." + pin.number);
-    if (pin.role === "output") drivers.set(name, part);
+    if ((pin.role === "io" || pin.role === "output") && !drivers.has(name)) drivers.set(name, part);
     if (pin.role === "segment") connected.set(name, (connected.get(name) ?? 0) + 1);
   }
   return displays.map(part => {

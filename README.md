@@ -33,6 +33,10 @@ Try the [24-hour clock](docs/clock.md) in **Wire board**. Step from
 23:59:59 to midnight, watch the carry move between boards and find
 out what happens when a minute goes missing.
 
+Open [8-bit register and bus](docs/bus.md) to follow a byte through two
+adders. Trigger on a clock edge, read the pins in binary or hex, then
+compare the bus with the signal each chip is driving.
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run

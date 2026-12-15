@@ -1,9 +1,10 @@
-import { Schema } from "effect";
-import { UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Effect, Schema } from "effect";
+import { Command, Component, UiSchema } from "effect/ui";
+import { Html, HtmlFiles } from "effect/ui/html";
+import { capture, Edge, matches, readWord, signals, transition, words } from "./bus.js";
 import { Device, type Circuit, type Report } from "./circuit.js";
 import { logicTrace, type LogicFrame } from "./digital.js";
-import { isDisplay, isPair, ls00Gates, packagePins, partNumber, type IC } from "./packages.js";
+import { isDataPart, isDisplay, isPair, ls00Gates, packagePins, partNumber, type IC } from "./packages.js";
 import { capacitorVoltage, timing, type Timer } from "./timer.js";
 import { sevenSegment } from "./segment-art.js";
 
@@ -13,7 +14,9 @@ export function pinout<M>(h: Html.H<M>, part: IC, report: Report, holes?: readon
   function contact(i: number) {
     const p = pins[i]!;
     const value = p.role === "analog" ? undefined : report.logic?.pins[part.id + "." + p.number];
-    const title = p.role === "analog" ? "Analog voltage" : value ? meanings[value] : "Unavailable";
+    const drive = report.logic?.drives?.[part.id + "." + p.number];
+    const title = p.role === "analog" ? "Analog voltage" : value ? meanings[value] +
+      (drive ? " · Pin drive " + meanings[drive] : "") : "Unavailable";
     return h.div.children(
       h.span.children(String(p.number)), h.strong.attr("title", p.name).children(p.name),
       h.span.class("bit bit-" + value).attr("title", title).children(value ?? "—"),
@@ -34,10 +37,12 @@ const Props = Schema.Struct({ circuit: Schema.Struct({
 }) });
 const State = Schema.Struct({
   open: Schema.Boolean, group: Schema.Int, cursor: Schema.Int, until: Schema.Int,
+  trigger: Schema.String, edge: Edge,
   source: Schema.Int, target: Schema.String, count: Schema.Int, bounce: Schema.Boolean, debounce: Schema.Boolean,
 });
 type State = typeof State.Type;
 const Event = UiSchema.TaggedEnum({
+  Trigger: { pin: Schema.String }, Edge: { edge: Edge }, Export: {},
   Open: {}, Close: {}, Group: { group: Schema.Int }, Window: { until: Schema.Int }, Seek: { cursor: Schema.Int },
   Mode: { target: Schema.String }, Pulse: {}, Clear: {}, Bounce: {}, Debounce: {},
 });
@@ -50,6 +55,21 @@ const duration = (ns: number) => ns >= 1000 * ms ? ns / 1e9 + " s" : ns >= ms ? 
   : ns >= 1000 ? ns / 1000 + " µs" : ns + " ns";
 const hasTimer = (c: Circuit) => c.parts.some(p => p.kind === "ic" && p.chip === "NE555");
 const hasPairs = (c: Circuit) => c.parts.some(p => p.kind === "ic" && isPair(p.chip));
+const hasBus = (c: Circuit) => c.parts.some(p => p.kind === "ic" && isDataPart(p.chip));
+
+function sweep({ target, count, bounce, debounce, until }: State) {
+  const manual = target ? { target, bounce, debounce, presses: Array.from({ length: count }, (_, i) => ms + i * slot) } : undefined;
+  return { until: target ? Math.max(count, 1) * slot : until, manual };
+}
+
+const ExportTrace = Command.make("ExportLogicTrace", { args: { props: Props, state: State } }, ({ props, state }) =>
+  Effect.gen(function* () {
+    const { until, manual } = sweep(state);
+    const trace = logicTrace(props.circuit, until, manual);
+    const data = state.trigger ? capture(props.circuit, trace, state.trigger, state.edge) : trace;
+    yield* HtmlFiles.download(new File([JSON.stringify(data)], "breaded-trace.json", { type: "application/json" }));
+    return Component.noop;
+  }));
 
 function capacitor(h: H, timer: Timer, frames: LogicFrame[], until: number, cursor: number, x: (time: number) => number) {
   const y = (volts: number) => (102 - 90 * volts / timer.volts).toFixed(2);
@@ -76,11 +96,12 @@ function capacitor(h: H, timer: Timer, frames: LogicFrame[], until: number, curs
   );
 }
 
-function plot(h: H, frames: LogicFrame[], pins: string[], until: number, cursor: number, timer?: Timer) {
+function plot(h: H, frames: LogicFrame[], pins: string[], until: number, cursor: number, timer?: Timer, labels?: Map<string, string>) {
   const x = (time: number) => 112 + 640 * time / until;
   const width = until / 4;
   const offset = timer ? 110 : 0;
-  const height = pins.length * 70 + offset;
+  const spacing = pins.length > 5 ? 40 : 64;
+  const height = pins.length * spacing + offset;
   return h.svg.attrs({ class: "scope-plot", viewBox: "0 0 800 " + (height + 40), "aria-label": "Pin levels over time" }).children(
     ...[0, 1, 2, 3, 4].map(i => h.g.attr("transform", "translate(" + x(i * width) + " 0)").children(
       h.path.attrs({ d: "M0 10V" + height, stroke: "#45615a", "stroke-dasharray": "4 5" }),
@@ -89,15 +110,16 @@ function plot(h: H, frames: LogicFrame[], pins: string[], until: number, cursor:
     timer ? capacitor(h, timer, frames, until, cursor, x) : null,
     ...pins.map((pin, row) => {
       const color = row === pins.length - 1 ? "#ffbf68" : "#79edc5";
-      const y = (value: string) => value === "0" ? 44 : value === "1" ? 10 : 27;
+      const y = (value: string) => value === "0" ? spacing - 12 : value === "1" ? 10 : spacing / 2;
       const steps = frames.filter((f, i) => i === 0 || f.pins[pin] !== frames[i - 1]!.pins[pin]);
-      return h.g.attr("transform", "translate(0 " + (row * 70 + 10 + offset) + ")").children(
-        h.svgText.attrs({ x: "4", y: "32", fill: color, "font-size": "17" }).children(pin.length > 9 ? "…" + pin.slice(-8) : pin),
+      const label = labels?.get(pin) ?? pin;
+      return h.g.attr("transform", "translate(0 " + (row * spacing + 10 + offset) + ")").children(
+        h.svgText.attrs({ x: "4", y: "30", fill: color, "font-size": "17" }).children(label.length > 9 ? "…" + label.slice(-8) : label),
         ...steps.map(({ time, pins }, i) => {
           const value = pins[pin]!, left = x(time), right = x(steps[i + 1]?.time ?? until);
           const prev = steps[i - 1]?.pins[pin] ?? value;
           return h.g.children(
-            value === "X" ? h.rect.attrs({ x: String(left), y: "10", width: String(right - left), height: "34", fill: "#ad5056" }) : null,
+            value === "X" ? h.rect.attrs({ x: String(left), y: "10", width: String(right - left), height: String(spacing - 22), fill: "#ad5056" }) : null,
             h.path.attrs({ d: "M" + left + " " + y(prev) + "V" + y(value) + "H" + right,
               fill: "none", stroke: value === "Z" ? "#bdcce4" : color, "stroke-width": "3",
               "stroke-dasharray": value === "Z" ? "6 5" : "none" }),
@@ -157,14 +179,17 @@ function readings(h: H, frames: LogicFrame[], clock: Timer, manual: boolean) {
 }
 
 function display(h: H, circuit: Circuit, state: State) {
-  const { cursor, target, count, bounce, debounce } = state;
-  const until = target ? Math.max(count, 1) * slot : state.until;
-  const manual = target ? { target, bounce, debounce, presses: Array.from({ length: count }, (_, i) => ms + i * slot) } : undefined;
+  const { cursor, target, count, trigger, edge } = state;
+  const { until, manual } = sweep(state);
   const chips = circuit.parts.filter(p => p.kind === "ic");
   const clocks = chips.filter(p => p.chip === "NE555");
   const timed = clocks.length || hasPairs(circuit);
   const groups = chips.filter(p => p.chip !== "NE555").flatMap(p => {
     const pin = (n: number) => p.id + "." + n;
+    if (isDataPart(p.chip)) {
+      const controls = p.chip === "74LS173A" ? [7, 15, 9, 10, 1, 2] : p.chip === "74LS245" ? [19, 1] : [7, 9];
+      return [...words(p), { label: p.id + (p.chip === "74LS283" ? " · Carry" : " · Controls"), pins: controls.map(pin) }];
+    }
     if (isPair(p.chip)) return [
       { label: p.id + " · Clock and carry", pins: [1, 2, 3, 4].map(pin) },
       { label: p.id + " · Units", pins: [1, 9, 8, 6, 5].map(pin) },
@@ -189,6 +214,10 @@ function display(h: H, circuit: Circuit, state: State) {
   });
   groups.unshift(...clocks.map(p => ({ label: p.id + " · 555 OUT", pins: [p.id + ".3"] })));
   const { pins } = groups[state.group] ?? groups[0]!;
+  const owner = chips.find(p => p.id === pins[0]?.split(".")[0]);
+  const buses = owner ? words(owner) : [];
+  const channels = signals(circuit);
+  const labels = new Map(channels.map(s => [s.pin, s.name]));
   const selected = clocks[state.group]?.id;
   const source = clocks[state.source]?.id;
   const option = (n: number, label: string) => h.option.attr("value", String(n)).children(label);
@@ -211,7 +240,17 @@ function display(h: H, circuit: Circuit, state: State) {
     const oscillator = selected !== target ? timers.find(t => t.id === selected) : undefined;
     const crowded = oscillator && !oscillator.reset && until > 40 * timing(oscillator).period;
     const cap = crowded ? undefined : oscillator;
-    const active = frames.findLast(f => f.time <= cursor)!;
+    const index = frames.findLastIndex(f => f.time <= cursor);
+    const active = frames[index]!;
+    const hits = matches(frames, trigger, edge);
+    const prior = frames[index - 1];
+    const changesAtCursor = !prior || active.time !== cursor ? [] : [...new Set([trigger, ...pins])].flatMap(pin => {
+      const before = prior.pins[pin], after = active.pins[pin];
+      if (!before || !after || before === after) return [];
+      const change = transition(before, after);
+      return [pin + " " + (labels.get(pin) ?? "") + " " +
+        (change === "rising" ? "↑" : change === "falling" ? "↓" : before + "→" + after)];
+    });
     const screens = Object.entries(active.displays ?? {});
     const nextDigit = screens.length ? frames.find(frame => frame.time > cursor && screens.some(([id, screen]) =>
       screen.lit !== frame.displays?.[id]?.lit)) : undefined;
@@ -220,9 +259,33 @@ function display(h: H, circuit: Circuit, state: State) {
       const button = h.button.on("click", Event.Seek({ cursor: frame?.time ?? cursor }));
       return (frame ? button : button.attr("disabled", "")).children(label);
     }
+    const data = owner && isDataPart(owner.chip);
+    const transport = h.div.class("row transport").children(
+      step("Previous edge", changes.findLast(f => f.time < cursor)),
+      step("Next edge", changes.find(f => f.time > cursor)),
+      data ? h.span.children(duration(cursor)) : null,
+    );
     return h.div.children(controls, window,
       clock ? clockControls(h, state, clock.id, clock.reset) : null,
+      trigger ? h.div.class("trigger-tools").children(
+        h.select.attr("aria-label", "Trigger pin").value(trigger)
+          .on("input", ({ value }) => Event.Trigger({ pin: value }))
+          .children(...channels.map(({ pin, name }) => h.option.attr("value", pin).children(pin + " · " + name))),
+        h.select.attr("aria-label", "Trigger edge").value(edge)
+          .on("input", ({ value }) => Event.Edge({ edge: value === "rising" ? "rising" : value === "falling" ? "falling" : "change" }))
+          .children(...(["rising", "falling", "change"] as const).map((key, i) =>
+            h.option.attr("value", key).children(["↑ Rising", "↓ Falling", "Any change"][i]!))),
+        step("Previous trigger", hits.findLast(f => f.time < cursor)),
+        step("Next trigger", hits.find(f => f.time > cursor)),
+        h.button.on("click", Event.Export()).children("Export trace"),
+      ) : null,
+      data ? transport : null,
       h.section.class("scope-screen").children(
+        buses.length ? h.div.class("bus-values").children(...buses.map(word => {
+          const { binary, hex, drive } = readWord(word, active);
+          return h.div.children(h.span.children(word.label), h.strong.children(hex ?? "—"), h.span.children(binary),
+            drive !== undefined ? h.small.children("Drive " + drive) : null);
+        })) : null,
         screens.length ? h.div.class("display-row").attr("aria-live", "polite").children(
           ...screens.map(([id, s]) => h.div.class("display-reading").children(
             h.svg.attrs({ viewBox: "-32 -48 64 96", width: "46", height: "69" }).children(sevenSegment(h, s.lit)),
@@ -231,7 +294,7 @@ function display(h: H, circuit: Circuit, state: State) {
           )),
           step("Next digit", nextDigit),
         ) : null,
-        plot(h, frames, pins, until, cursor, cap),
+        plot(h, frames, pins, until, cursor, cap, data ? labels : undefined),
         h.input.attrs({ type: "range", min: "0", max: String(until), step: "1", "aria-label": "Logic cursor" }).value(String(cursor))
           .on("input", ({ value }) => Event.Seek({ cursor: Number(value) })),
         h.div.class("logic-values").attr("aria-live", "polite").children(
@@ -239,16 +302,18 @@ function display(h: H, circuit: Circuit, state: State) {
           cap ? h.span.children("Capacitor · " + capacitorVoltage(cap, cursor).toFixed(3) + " V") : null,
           ...pins.map(pin => h.span.children(pin + " · " + active.pins[pin])),
         ),
+        trigger ? h.div.class("edge-note").children(
+          h.strong.children(hits.length + (hits.length === 1 ? " trigger" : " triggers")),
+          changesAtCursor.join("  ·  "),
+        ) : null,
         clock && (manual || selected) ? readings(h, frames, clock, !!manual) : null,
       ),
-      h.div.class("row transport").children(
-        step("Previous edge", changes.findLast(f => f.time < cursor)),
-        step("Next edge", changes.find(f => f.time > cursor)),
-      ),
+      data ? null : transport,
       h.p.class("scope-help").children(manual
         ? "A 10 ms button press replaces the clock on " + target + ".3 in this trace. Bounce repeats a contact. Debounce waits for 3 ms of stability. Changing either replays all presses."
         : crowded ? "Shorten the time span to see the capacitor waveform."
         : oscillator ? "The capacitor charges while OUT is high and discharges while it’s low. Period and high time exclude the first charge."
+        : buses.length && owner && isDataPart(owner.chip) ? "Next trigger follows the chosen pin. Next edge follows the plotted lines. Drive shows what a chip puts on its pins. Z releases the line and X means the bit is unknown."
         : screens.length ? "Next digit follows changes on the display. Next edge follows the selected pins. Segment traces show the signals before each resistor."
         : "The last line is the output. Step between changes to measure its delay. X means unknown and Z means floating."),
       ...diagnostics.slice(0, 8).map(d => h.p.class("wiring-note").children(d.message)),
@@ -263,14 +328,22 @@ function display(h: H, circuit: Circuit, state: State) {
 export const Analyzer = Html.component({
   name: "LogicAnalyzer", props: Props, model: State, message: Event, events: Events,
 }).make({
-  init: () => ({ open: false, group: 0, cursor: 0, until: 200, source: 0, target: "", count: 0, bounce: false, debounce: false }),
+  init: () => ({ open: false, group: 0, cursor: 0, until: 200, source: 0, target: "", count: 0, bounce: false, debounce: false,
+    trigger: "", edge: "rising" as const }),
   update: ($, e) => {
     switch (e._tag) {
+      case "Trigger": return { ...$.model, trigger: e.pin };
+      case "Edge": return { ...$.model, edge: e.edge };
+      case "Export": return $.run(ExportTrace.make({ props: $.props, state: $.model }));
       case "Close": case "Open": {
         const open = e._tag === "Open";
         const until = hasTimer($.props.circuit) ? (open ? 200 * ms : 200)
-          : hasPairs($.props.circuit) ? (open ? 10000 * ms : 200) : $.model.until;
-        return $.set({ ...$.model, open, cursor: 0, group: 0, source: 0, target: "", count: 0, until }).emit(Events.Visible({ open }));
+          : hasPairs($.props.circuit) ? (open ? 10000 * ms : 200)
+          : hasBus($.props.circuit) ? (open ? 1000 : 200) : $.model.until;
+        const channels = signals($.props.circuit);
+        const trigger = (channels.find(p => p.name === "CLK" || p.name === "OUT") ?? channels[0])?.pin ?? "";
+        return $.set({ ...$.model, open, cursor: 0, group: 0, source: 0, target: "", count: 0, until, trigger,
+          edge: "rising" }).emit(Events.Visible({ open }));
       }
       case "Mode": return e.target === $.model.target ? $.model : { ...$.model, target: e.target, cursor: 0, count: 0 };
       case "Pulse": {
