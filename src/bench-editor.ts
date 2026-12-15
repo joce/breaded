@@ -103,7 +103,7 @@ export const BenchEditor = Html.component({
       return $.run(Generate.make({ bench: $.model.bench, replace: $.model.replacing, requires: $.model.requires, stored: $.model.stored }));
     }
     const next = updateBench($.model, act);
-    if (act._tag === "Imported") return $.set(next).run(Measure.make({ delta: 0 }));
+    if (act._tag === "Imported" || act._tag === "Locate") return $.set(next).run(Measure.make({ delta: 0 }));
     if (next.bench === $.model.bench || next.recovery) return next;
     const save = $.set(next).run(Save.make({ text: JSON.stringify(boardFile(next.bench, next.requires)), stored: next.stored }));
     return act._tag === "AddBoard" || $.model.bench.boards.length !== next.bench.boards.length

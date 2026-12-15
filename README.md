@@ -5,6 +5,10 @@ experiment with one fixed circuit. Look at a breadboard, switch to the
 schematic and see how the same LED responds. Start your own design with
 **Draw circuit** or **Wire board**.
 
+Follow [Measuring a DC circuit](docs/dc.md) to try the multimeter in either
+editor. Import the LED loop and voltage divider, predict their readings,
+then swap the leads or open a switch. The command line accepts the same files.
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run
