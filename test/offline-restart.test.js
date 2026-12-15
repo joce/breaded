@@ -68,7 +68,7 @@ async function exerciseComputer(boardIds) {
   if (!letters) throw new Error("Missing letter display example");
   nextProject.closest("details").open = true;
   nextProject.value = letters.value;
-  nextProject.form.requestSubmit();
+  nextProject.form.querySelector('button[type="submit"]').click();
   await until(() => {
     const strip = doc.querySelector('[aria-label="Live segments"]');
     return strip && [...strip.querySelectorAll("small")].map(n => n.textContent).join(" ") === "T · 9 R · 14 Y · 16";
@@ -103,7 +103,8 @@ if (process.env.GITHUB_ACTIONS === "true" && process.platform === "linux") {
       response.setHeader("Cache-Control", "no-store");
       const path = new URL(request.url, "http://localhost").pathname;
       if (path === "/install") {
-        response.setHeader("Content-Type", "text/html");
+        // The inlined test compares the actual UTF-8 display labels, including ·.
+        response.setHeader("Content-Type", "text/html; charset=utf-8");
         return response.end(`<!doctype html>
           <iframe src="/" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe><img src="/gate">
           <script>
