@@ -62,10 +62,12 @@ clears undo history. Back up first. Each version 1 editor project contains
 its `kind` (`board` or `schematic`), `version`, `requires` list of chip IDs
 and `data`. Files can be up to 2 MiB. To keep drawings renderable the
 editor accepts up to 24,000 combined holes, parts, junctions, wires and bends.
+Each numbered IC contact counts separately in a schematic.
 First light uses its own small settings file.
 
-Try the [XOR example](examples/xor.breaded.json) and read the
-[library guide](docs/library.md). Import any required library before its
+Build an [XOR from a truth table and gates](docs/library.md) and compare
+the results in **Files → IC library**. Each placed chip keeps its definition
+inside the project. Import any explicitly required library before its
 projects. Browser storage can be cleared or evicted. If a draft reports a
 conflict, export your local edits before reloading. Downloaded files are
 independent of the browser cache.

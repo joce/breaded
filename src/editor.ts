@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect";
 import { Command } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Files, Offline } from "./files.js";
-import { drawingFile, readDrawing, verifyDependencies } from "./portable.js";
+import { draftText, drawingFile, readDrawing, tooLarge, verifyDependencies } from "./portable.js";
 import { browserStorage, keys, writeDraft } from "./storage.js";
 import { inspector } from "./inspector.js";
 import { paper } from "./paper.js";
@@ -74,7 +74,7 @@ const tools: readonly [Tool, string][] = [
 function toolbar(h: H, m: Sketch) {
   return h.div.class("toolstrip").attr("aria-label", "Schematic tools").children(
     ...tools.map(([tool, name]) =>
-      h.button.attr("aria-pressed", m.tool === tool && !m.pending ? "true" : "false")
+      h.button.attr("aria-pressed", m.tool === tool && !m.pending && !m.custom ? "true" : "false")
         .on("click", Action.Tool({ tool })).children(paletteIcon(h, tool), name)),
   );
 }
@@ -85,6 +85,7 @@ function prompt(m: Sketch) {
   if (m.pending) return "From " + m.pending.from + " · Click to bend, finish at a pin or wire, or press Esc.";
   if (m.tool === "pan") return "Drag the canvas to pan. Press Esc to return to Select.";
   if (m.tool === "junction") return "Click a wire to split it. At a crossing, the dot joins both wires.";
+  if (m.tool === "ic" && m.custom) return "Click the grid to place " + m.custom.id + ". Esc cancels.";
   if (m.tool !== "select") return "Click the grid to place a component. Press Esc to cancel.";
   if (m.drawing.wires.some(w => w.id === m.selected)) return "Drag a square to move a bend. Use Junction to branch a wire.";
   if (m.meter.open) return "Choose Red or Black on the multimeter, then click a pin or wire.";
@@ -105,9 +106,9 @@ export const Editor = Html.component({ name: "Schematic", props: Sketch, model: 
     const next = updateSketch($.model, action);
     if (action._tag === "Imported" || action._tag === "Locate") return $.set(next).run(Measure.make({ delta: 0 }));
     if (next.drawing === $.model.drawing || next.recovery) return next;
-    const save = $.set(next).run(SaveDrawing.make({
-      text: JSON.stringify(drawingFile(next.drawing, next.requires)), copy: next.copy, stored: next.stored,
-    }));
+    const text = draftText(drawingFile(next.drawing, next.requires));
+    if (!text) return { ...$.model, drag: null, notice: tooLarge };
+    const save = $.set(next).run(SaveDrawing.make({ text, copy: next.copy, stored: next.stored }));
     return action._tag === "Load" ? save.run(Measure.make({ delta: 0 })) : save;
   },
   view: (h, m) => {
@@ -123,6 +124,7 @@ export const Editor = Html.component({ name: "Schematic", props: Sketch, model: 
           Files(h, {
             props: { project: drawingFile(m.drawing, m.requires), copy: m.copy, stored: m.stored },
             onEmit: event => event._tag === "Visible" ? Action.Files({ open: event.open })
+              : event._tag === "Place" ? Action.PlaceChip({ chip: event.chip })
               : event.file.kind === "schematic" ? Action.Imported({
                 drawing: event.file.data, requires: event.file.requires, stored: event.stored,
               }) : undefined,

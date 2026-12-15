@@ -4,6 +4,7 @@ import { Drawing, checkDrawing } from "./drawing.js";
 import { Id } from "./identity.js";
 import { type Library, checkLibrary, checkRequirements, emptyLibrary } from "./library.js";
 import { browserStorage, keys, writeDraft } from "./storage.js";
+import { packagePins } from "./packages.js";
 
 const base = { version: Schema.Literal(1), requires: Schema.Array(Id) };
 export const BoardFile = Schema.Struct({ ...base, kind: Schema.Literal("board"), data: Bench });
@@ -22,17 +23,30 @@ export function printFile(file: Portable) {
   return new TextEncoder().encode(pretty).length <= maxBytes ? pretty : JSON.stringify(file);
 }
 
-function decodeProject(input: unknown) {
-  const file = Schema.decodeUnknownSync(ProjectFile)(input, { onExcessProperty: "error" });
-  if (new Set(file.requires).size !== file.requires.length) throw new Error("Duplicate chip ID in requirements.");
+function renderSize(file: ProjectFile) {
   // Prevent a small JSON file from expanding into an unrenderable SVG or
   // exceeding the host's argument limit when rendering a large polyline.
   const length = (entries: readonly { bends: readonly unknown[] }[]) =>
     entries.reduce((sum, e) => sum + 1 + e.bends.length, 0);
-  const size = file.kind === "board"
+  return file.kind === "board"
     ? file.data.boards.length * 400 + file.data.parts.length + length(file.data.jumpers)
-    : file.data.symbols.length + file.data.junctions.length + length(file.data.wires);
-  if (size > 24000) throw new Error("Project too large to draw. Reduce the board count or wire bends.");
+    : file.data.symbols.reduce((sum, { part }) => sum + (part.kind === "ic" ? packagePins(part).length : 1), 0)
+      + file.data.junctions.length + length(file.data.wires);
+}
+
+/** Refuse a draft that could be saved locally but not restored from its backup. */
+export function draftText(file: ProjectFile) {
+  if (renderSize(file) > 24000) return undefined;
+  const text = JSON.stringify(file);
+  return new TextEncoder().encode(text).length <= maxBytes ? text : undefined;
+}
+
+export const tooLarge = "This change would exceed the backup limit of 2 MiB or 24,000 drawing elements. The previous draft is intact.";
+
+function decodeProject(input: unknown) {
+  const file = Schema.decodeUnknownSync(ProjectFile)(input, { onExcessProperty: "error" });
+  if (new Set(file.requires).size !== file.requires.length) throw new Error("Duplicate chip ID in requirements.");
+  if (renderSize(file) > 24000) throw new Error("Project too large to draw. Reduce the board count or wire bends.");
   if (file.kind === "board") checkBench(file.data);
   else checkDrawing(file.data);
   return file;

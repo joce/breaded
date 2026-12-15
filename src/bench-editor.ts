@@ -3,7 +3,7 @@ import { Command } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Bench } from "./bench.js";
 import { Files, Offline } from "./files.js";
-import { boardFile, drawingFile, readBoard, verifyDependencies } from "./portable.js";
+import { boardFile, draftText, drawingFile, readBoard, tooLarge, verifyDependencies } from "./portable.js";
 import { workSurface } from "./bench-canvas.js";
 import { benchHint, benchPanel } from "./bench-panel.js";
 import { fromBoard } from "./convert.js";
@@ -45,7 +45,9 @@ const Generate = Command.make("GenerateSchematic", {
     verifyDependencies(requires);
     if (!replace && browserStorage.getItem(keys.copy) !== null) return Act.Replace();
     const drawing = fromBoard(bench);
-    browserStorage.setItem(keys.copy, JSON.stringify(drawingFile(drawing, requires)));
+    const text = draftText(drawingFile(drawing, requires));
+    if (!text) return Act.CopyTooLarge();
+    browserStorage.setItem(keys.copy, text);
     location.assign(copyUrl);
     return Act.Copied();
   }).pipe(Effect.orElseSucceed(() => Act.CopyError())),
@@ -78,7 +80,7 @@ function toolbar(h: H, m: Workbench) {
   return h.div.class("toolstrip").attr("aria-label", "Breadboard tools").children(
     h.button.on("click", Act.AddBoard()).children(icon("M3 4H21V20H3ZM6 8H18M6 12H18M6 16H18M22 12H32M27 7V17"), "Board"),
     ...tools.map(([tool, label]) => {
-      const btn = h.button.attr("aria-pressed", m.tool === tool ? "true" : "false").on("click", Act.Tool({ tool }));
+      const btn = h.button.attr("aria-pressed", m.tool === tool && !(tool === "ic" && m.custom) ? "true" : "false").on("click", Act.Tool({ tool }));
       return (m.bench.boards.length ? btn : btn.attr("disabled", "")).children(
         tool === "jumper" ? icon("M6 18V7Q6 5 8 5H24Q26 5 26 7V18M3 19H9M23 19H29") : paletteIcon(h, tool),
         label,
@@ -106,7 +108,9 @@ export const BenchEditor = Html.component({
     const next = updateBench($.model, act);
     if (act._tag === "Imported" || act._tag === "Locate") return $.set(next).run(Measure.make({ delta: 0 }));
     if (next.bench === $.model.bench || next.recovery) return next;
-    const save = $.set(next).run(Save.make({ text: JSON.stringify(boardFile(next.bench, next.requires)), stored: next.stored }));
+    const text = draftText(boardFile(next.bench, next.requires));
+    if (!text) return { ...$.model, drag: null, notice: tooLarge };
+    const save = $.set(next).run(Save.make({ text, stored: next.stored }));
     return act._tag === "AddBoard" || $.model.bench.boards.length !== next.bench.boards.length
       ? save.run(Measure.make({ delta: 0 })) : save;
   },
@@ -124,6 +128,7 @@ export const BenchEditor = Html.component({
           Files(h, {
             props: { project: boardFile(m.bench, m.requires), copy: false, stored: m.stored },
             onEmit: event => event._tag === "Visible" ? Act.Files({ open: event.open })
+              : event._tag === "Place" ? Act.PlaceChip({ chip: event.chip })
               : event.file.kind === "board" ? Act.Imported({
                 bench: event.file.data, requires: event.file.requires, stored: event.stored,
               }) : undefined,

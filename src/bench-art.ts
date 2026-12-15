@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import type { Device } from "./circuit.js";
-import { type IC, packagePins } from "./packages.js";
+import { type IC, packagePins, partNumber } from "./packages.js";
 
 const accent = "#12725b";
 const red = "#d94740";
@@ -160,7 +160,10 @@ export function dipBody<M>(
   const half = 10 * (pins.length / 2 - 1); // Outermost pin center
   const edge = half + 9;
   const id = part.id.length > 5 ? part.id.slice(0, 4) + "…" : part.id;
-  const ink = { input: "#e7ece8", output: "#a6e9c8", power: "#ffae98", ground: "#a4d3ff" };
+  const ink = { input: "#e7ece8", output: "#a6e9c8", power: "#ffae98", ground: "#a4d3ff", nc: "#9aadae" };
+  const max = Math.floor((edge * 2 - 23) / 7.5);
+  const full = id + " " + partNumber(part);
+  const tag = full.length <= max ? full : max <= id.length + 2 ? id : full.slice(0, max - 1) + "…";
   return h.g.attrs({
     transform: "rotate(" + angle + ")", stroke: "none", "font-family": "var(--mono)",
     "font-weight": "700", "text-anchor": "middle",
@@ -175,7 +178,7 @@ export function dipBody<M>(
     h.svgText.attrs({
       transform: angle > 90 || angle < 0 ? "rotate(180)" : "rotate(0)",
       y: "4", "font-size": "12.5", fill: "#fff9e9",
-    }).children(id + " " + part.chip),
+    }).children(tag),
     ...pins.map(({ name, number, role }, i) => {
       const x = 20 * Math.min(i, pins.length - i - 1) - half;
       const side = i < pins.length / 2 ? 1 : -1;

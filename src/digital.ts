@@ -1,7 +1,8 @@
 import type { Circuit, Device, Diagnostic, Report } from "./circuit.js";
 import { prepare, type Part, type Reading } from "./dc.js";
 import { nand, simulateLogic, type Drive, type Gate, type Level } from "./logic.js";
-import { packagePins, type IC } from "./packages.js";
+import { ls00Gates, packagePins, type IC } from "./packages.js";
+import { compileChip } from "./combinational.js";
 
 export type LogicFrame = { time: number; pins: Record<string, Level> };
 type Supply = Extract<Device, { kind: "source" }> & { a: string; b: string };
@@ -11,9 +12,18 @@ const ttl = (v: number): Level => v <= 0.8 + margin ? "0" : v >= 2 - margin ? "1
 
 function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
   const pin = (n: number) => part.id + "." + n;
+  if (part.chip !== "74LS00") {
+    const behavior = compileChip(part.chip);
+    const inputs = behavior.inputs.map(n => net(pin(n)));
+    // A combinational package is one timed stage for either representation.
+    return behavior.outputs.map((n, index) => ({
+      pin: pin(n), net: net(pin(n)), inputs, rise: 10, fall: 10,
+      evaluate: values => behavior.evaluate(values)[index]!,
+    }));
+  }
   // TI SDLS025D §6.9. Delays apply to the output edge.
-  return [[1, 2, 3], [4, 5, 6], [10, 9, 8], [13, 12, 11]].map(([a, b, y]) => ({
-    pin: pin(y!), net: net(pin(y!)), inputs: [net(pin(a!)), net(pin(b!))], evaluate: nand, rise: 9, fall: 10,
+  return ls00Gates.map(([a, b, y]) => ({
+    pin: pin(y), net: net(pin(y)), inputs: [net(pin(a)), net(pin(b))], evaluate: nand, rise: 9, fall: 10,
   }));
 }
 
@@ -66,8 +76,14 @@ function compile(circuit: Circuit) {
   const gates: Gate[] = [];
   const terminals = chips.flatMap(chip => {
     const labels = packagePins(chip).map(p => ({ ...p, pin: chip.id + "." + p.number, part: chip.id }));
-    const power = labels.find(p => p.role === "power")!.pin;
-    const gnd = labels.find(p => p.role === "ground")!.pin;
+    const positive = labels.find(p => p.role === "power");
+    const negative = labels.find(p => p.role === "ground");
+    if (!positive && !negative) {
+      gates.push(...gatesFor(chip, net));
+      return labels;
+    }
+    if (!positive || !negative) throw new Error(chip.id + " needs power and ground together.");
+    const power = positive.pin, gnd = negative.pin;
     const vcc = net(power);
     const sources = supplies.filter(s => s.a === vcc);
     const supply = sources[0];
@@ -76,7 +92,8 @@ function compile(circuit: Circuit) {
       gates.push(...gatesFor(chip, net));
     } else {
       diagnostics.push({ code: "MissingPower", part: chip.id, pin: net(gnd) === ground ? power : gnd,
-        message: "Connect " + power + " (VCC) directly to a steady 4.75–5.25 V supply and " + gnd + " (GND) to its negative terminal." });
+        message: "Connect " + power + " (" + positive.name + ") directly to a steady 4.75–5.25 V supply and " +
+          gnd + " (" + negative.name + ") to its negative terminal." });
     }
     return labels;
   });
@@ -160,6 +177,9 @@ function run(n: Network, until: number, dc: boolean) {
   if (!Number.isSafeInteger(until) || until < 0) throw new Error("Use a nonnegative whole number of nanoseconds.");
   const { net, gates, terminals, diagnostics } = n;
   const result = simulateLogic(gates, inputs(n, until, dc), until);
+  if (result.frames.length * terminals.length > 2_000_000) {
+    throw new Error("Too many pin readings. Shorten the logic trace.");
+  }
   for (const warning of result.warnings) {
     const owner = terminals.find(p => net(p.pin) === warning.net);
     diagnostics.push({ ...warning, ...(owner ? { part: owner.part, pin: owner.pin } : {}) });
@@ -205,6 +225,8 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
   }
   const used = new Set(n.direct);
   const outputs = new Map<string, Level>();
+  const loads = new Set([...n.resistors, ...(n.led ? [n.led] : [])].flatMap(p => [p.a, p.b]));
+  const unloaded = new Map<string, number>();
   for (const gate of n.gates) {
     const value = levels[gate.net]!;
     if (n.direct.has(gate.net)) return null;
@@ -215,15 +237,22 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
     }
     used.add(gate.net);
     if (value !== "0" && value !== "1") {
-      if ([...n.resistors, n.led].some(p => p && (p.a === gate.net || p.b === gate.net))) {
+      if (loads.has(gate.net)) {
         n.diagnostics.push({ code: "Indeterminate", pin: gate.pin, net: gate.net,
           message: "The load depends on " + gate.pin + ". Resolve its unknown level before measuring current." });
         return null;
       }
       continue;
     }
+    const volts = value === "1" ? 3.4 : 0.35;
+    if (!loads.has(gate.net)) {
+      // Logic inputs draw zero current. No matrix rows for open outputs,
+      // even on a package with many channels or unused breadboard pins.
+      unloaded.set(gate.net, volts);
+      continue;
+    }
     outputs.set(gate.pin, value);
-    branches.push({ kind: "source", id: gate.pin, volts: value === "1" ? 3.4 : 0.35,
+    branches.push({ kind: "source", id: gate.pin, volts,
       a: circuit.connections[gate.pin] ?? gate.net, b: n.ground });
   }
   const inputs = new Map(branches.flatMap(p => p.kind === "source" ? [[p.id, p.volts] as const] : []));
@@ -248,7 +277,17 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
       message: pin + " exceeds the modeled " + limit + " mA output limit. Increase the load resistance.",
     });
   }
-  for (const p of switches) if (!p.closed) solution.amps.set(p.id, 0);
+  for (const gate of n.gates) {
+    const v = unloaded.get(gate.net);
+    if (v === undefined) continue;
+    solution.volts.set(gate.net, v);
+    solution.amps.set(gate.pin, 0);
+  }
+  for (const [pin, name] of Object.entries(circuit.connections)) {
+    const v = unloaded.get(n.net(pin));
+    if (v !== undefined) solution.volts.set(name, v);
+  }
+  for (const p of switches) if (!p.closed || unloaded.has(n.net(p.id + ".a"))) solution.amps.set(p.id, 0);
   return {
     volts: Object.fromEntries(solution.volts),
     amps: Object.fromEntries(solution.amps), warnings: n.diagnostics.map(d => d.message),

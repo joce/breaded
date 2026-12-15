@@ -97,7 +97,7 @@ export function paper(h: H, m: Sketch) {
         }),
         pending ? h.polyline.class("rubber").attr("points", points([position(d, pending.from), ...pending.bends, cursor])) : null,
         placing ? h.g.attrs({ transform: translate(cursor), opacity: "0.55", "pointer-events": "none" })
-          .children(symbolGlyph(h, newPart(d, tool), 0, false, false)) : null,
+          .children(symbolGlyph(h, newPart(d, tool, m.custom), 0, false, false)) : null,
       ),
     );
   return { canvas, circuit, report, names };

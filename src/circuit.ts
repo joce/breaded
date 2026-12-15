@@ -4,6 +4,8 @@ import { Id } from "./identity.js";
 import { FloatingTerminal } from "./nonlinear.js";
 import { packagePins } from "./packages.js";
 import { inspectLogic, type LogicFrame } from "./digital.js";
+import { Chip } from "./library.js";
+import { checkPlaceable } from "./combinational.js";
 
 // Pin names never change when a symbol moves or a package turns around.
 const Pin = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]{0,63}\.(a|b|base|[1-9]\d*)$/));
@@ -14,8 +16,15 @@ const Pulse = Schema.Struct({
 });
 
 const junction = { id: Id, saturation: Positive, limit: Positive, damaged: Schema.optionalKey(Schema.Boolean) };
+// Freeze the behavior with the placed part. A later library import must
+// never silently change a saved circuit, a replay or a schematic copy.
+export const Definition = Chip.check(Schema.makeFilter(chip => {
+  try { checkPlaceable(chip); }
+  catch (error) { return error instanceof Error ? error.message : "Invalid IC."; }
+  return undefined;
+}));
 export const Device = Schema.Union([
-  Schema.Struct({ id: Id, kind: Schema.Literal("ic"), chip: Schema.Literal("74LS00") }),
+  Schema.Struct({ id: Id, kind: Schema.Literal("ic"), chip: Schema.Union([Schema.Literal("74LS00"), Definition]) }),
   Schema.Struct({ ...junction, kind: Schema.Literal("diode"), ideality: Positive }),
   Schema.Struct({ ...junction, kind: Schema.Literal("npn"), beta: Positive, reverseBeta: Positive }),
   Schema.Struct({ id: Id, kind: Schema.Literal("source"), volts: Schema.Finite, pulse: Schema.optionalKey(Pulse) }),
@@ -82,6 +91,7 @@ function applyCommands(circuit: Circuit, commands: readonly Edit[]): Circuit {
         parts.set(command.part.id, { ...command.part });
         break;
       case "Configure":
+        if (command.part.kind === "ic") throw new Error("Remove and place the chip to change its definition.");
         if (requirePart(command.part.id).kind !== command.part.kind) {
           throw new Error("Cannot change component type for " + command.part.id);
         }

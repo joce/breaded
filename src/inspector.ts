@@ -5,6 +5,7 @@ import { Action, type Sketch } from "./sketch.js";
 import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
 import { Analyzer, pinout } from "./logic-panel.js";
+import { partNumber } from "./packages.js";
 import { readDrawing } from "./portable.js";
 import rc from "../examples/rc.breaded.json?raw";
 import led from "../examples/led.breaded.json?raw";
@@ -13,10 +14,12 @@ import rectifier from "../examples/rectifier.breaded.json?raw";
 import transistor from "../examples/switch.breaded.json?raw";
 import amplifier from "../examples/amplifier.breaded.json?raw";
 import nand from "../examples/nand.breaded.json?raw";
+import xor from "../examples/xor-comparison.breaded.json?raw";
 
 const examples = [
   ["Charging capacitor", rc], ["Diode rectifier", rectifier], ["Transistor switch", transistor],
-  ["Transistor amplifier", amplifier], ["74LS00 NAND indicator", nand], ["LED loop", led], ["Voltage divider", divider],
+  ["Transistor amplifier", amplifier], ["74LS00 NAND indicator", nand], ["Compare two XOR chips", xor],
+  ["LED loop", led], ["Voltage divider", divider],
 ] as const;
 
 type H = Html.H<Action>;
@@ -24,6 +27,18 @@ const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Sw
   diode: "Diode", npn: "NPN transistor", ic: "74LS00" };
 
 export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
+  if (part.kind === "ic" && part.chip !== "74LS00") {
+    const { name, model, pins } = part.chip;
+    const power = pins.find(p => p.role === "power"), ground = pins.find(p => p.role === "ground");
+    return h.div.class("chip-info").children(
+      h.strong.children(name),
+      h.p.children((model.kind === "table" ? "Truth table" : "Gate circuit") + " · 10 ns delay"),
+      h.p.children(power && ground ? "5 V at pin " + power.number + ", ground at pin " + ground.number + "."
+        : "Ideal power. Only the signal pins need wiring."),
+      h.details.children(h.summary.children("Placed definition"),
+        h.pre.children(JSON.stringify(part.chip, null, 2))),
+    );
+  }
   if (part.kind === "ic") return h.p.children("Four NAND gates · 5 V at pin 14, ground at pin 7. Each output goes low when both inputs are high.");
   if (part.kind === "switch") {
     return h.div.class("row").children(
@@ -191,7 +206,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
     empty ? null : h.select.attr("aria-label", "Inspect element").value(selected)
       .on("input", ({ value }) => Action.Select({ id: value })).children(
         h.option.attr("value", "").children("Circuit overview"),
-        ...drawing.symbols.map(({ part }) => option(part.id, labels[part.kind])),
+        ...drawing.symbols.map(({ part }) => option(part.id, part.kind === "ic" ? partNumber(part) : labels[part.kind])),
         ...drawing.junctions.map(({ id }) => option(id, "Junction")),
         ...drawing.wires.map(({ id, from, to }) => option(id, "Wire · " + from + " to " + to)),
       ),
