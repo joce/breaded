@@ -1,0 +1,154 @@
+import type { Html } from "effect/ui/html";
+import type { Device } from "./circuit.js";
+
+const accent = "#12725b";
+const red = "#d94740";
+const blue = "#3176ba";
+
+function shapes<M>(h: Html.H<M>) {
+  return {
+    box: (x: number, y: number, w: number, height: number, fill: string, rx = 0) =>
+      h.rect.attrs({ x: String(x), y: String(y), width: String(w), height: String(height), fill, rx: String(rx) }),
+    dot: (x: number, r: number, fill: string) =>
+      h.circle.attrs({ cx: String(x), r: String(r), fill }),
+    line: (d: string, stroke: string, width: number) =>
+      h.path.attrs({ d, stroke, "stroke-width": String(width), fill: "none", "stroke-linecap": "round" }),
+  };
+}
+
+/** The contact targets are drawn separately above this 700 × 420 moulding. */
+export function boardFace<M>(h: Html.H<M>, id: string, split: boolean, selected: boolean) {
+  const { box, line } = shapes(h);
+  const label = (x: number, y: number, text: string, size: number, fill: string) =>
+    h.svgText.attrs({ x: String(x), y: String(y), "font-size": String(size), fill }).children(text);
+  const name = id.length > 18 ? id.slice(0, 17) + "…" : id;
+  const width = Math.max(36, name.length * 8 + 14);
+  // The spaces after each group of five rail contacts are not electrical breaks.
+  const stripe = split ? "M-300 0H-7M7 0H300" : "M-300 0H300";
+  return h.g.attrs({
+    "font-family": "var(--mono)", "font-weight": "600", "text-anchor": "middle", stroke: "none",
+  }).children(
+    box(-350, -207, 700, 417, "#b9bdb6", 13).class("shadow"),
+    box(-350, -210, 700, 416, "#fdfcf6", 13).attr("stroke", "#c7cac1"),
+    ...[-139, 139].map(y => line("M-349 " + y + "H349", "#dcded5", 2)),
+    ...[-170, 170].map(y => h.g.attr("transform", "translate(0 " + y + ")").children(
+      line(stripe, red, 2.5).attr("transform", "translate(0 -23)"),
+      line(stripe, blue, 2.5).attr("transform", "translate(0 23)"),
+      split ? line("M0 -24V24", "#938675", 2).attr("stroke-dasharray", "3 4") : null,
+      ...[-322, 322].flatMap(x => [label(x, -4, "+", 20, red), label(x, 16, "−", 20, blue)]),
+    )),
+    ...[-322, 322].flatMap(x => [..."jihgfedcba"].map((row, i) =>
+      label(x, (i < 5 ? -110 : -70) + i * 20 + 4, row, 14, "#586660"))),
+    ...[-123, 132].flatMap(y => Array.from({ length: 30 }, (_, i) => {
+      const prominent = i === 0 || (i + 1) % 5 === 0;
+      return label((i - 14.5) * 20, y, String(i + 1), prominent ? 13 : 11, prominent ? "#344d45" : "#747f78");
+    })),
+    box(-338, -13, 676, 26, "#cfd1c8", 5),
+    box(-337, -10, 674, 23, "#e9eae2", 4),
+    box(-335, -10, width, 21, "#344d45", 4),
+    label(-335 + width / 2, 5, name, 13, "#fff"),
+    selected ? box(-350, -210, 700, 420, "none", 13).attrs({ stroke: accent, "stroke-width": "2.5" }) : null,
+  );
+}
+
+const colors = ["#272221", "#894329", "#d02221", "#f17b15", "#ffdb20",
+  "#1c874d", "#2365ba", "#813ba4", "#7c8380", "#f5f2ef"];
+const gold = "#bf9434";
+
+// Freeform values may have more precision than a four-band resistor can show.
+// Use the shortest decimal representation to avoid rounding e.g. 4.7 Ω down.
+function stripes(ohms: number) {
+  const [coefficient, exponent] = ohms.toExponential().split("e");
+  const digits = coefficient!.replace(".", "").padEnd(2, "0");
+  const power = Number(exponent) - 1;
+  if (digits.length > 2 || power < -2 || power > 9) return [];
+  const multiplier = power === -2 ? "#b7babe" : power === -1 ? gold : colors[power]!;
+  return [colors[Number(digits[0])]!, colors[Number(digits[1])]!, multiplier, gold];
+}
+
+function housing<M>(h: Html.H<M>, part: Device, lit: boolean) {
+  const { box, dot, line } = shapes(h);
+  switch (part.kind) {
+    case "resistor": {
+      const id = "bench-resistor-" + part.id;
+      return h.g.children(
+        h.defs.children(
+          h.linearGradient.attrs({ id, x1: "0", y1: "0", x2: "0", y2: "1" }).children(
+            ...["#bd904e", "#f6d9a4", "#ebc183", "#a57a44"].map((color, i) =>
+              h.stop.attrs({ offset: String(i / 3), "stop-color": color })),
+          ),
+        ),
+        h.path.attrs({
+          d: "M-32 0Q-32 -10 -25 -10H-19L-13 -8H13L19 -10H25Q32 -10 32 0T25 10H19L13 8H-13L-19 10H-25Q-32 10 -32 0Z",
+          fill: "url(#" + id + ")", stroke: "#977042",
+        }),
+        ...stripes(part.ohms).map((color, i) => {
+          const radius = i === 0 || i === 3 ? 10 : 8;
+          return box([-24, -12, -2, 19][i]!, -radius, 5, radius * 2, color, 0.5);
+        }),
+        box(-29, -6, 58, 2.5, "#ffffff57", 1.25),
+        box(-28, 4, 56, 3, "#40200526", 1.5),
+      );
+    }
+    case "source":
+      return h.g.children(
+        box(-23, -12, 46, 25, "#192e2c", 5),
+        box(-23, -13, 46, 23, "#3e5451", 5),
+        dot(-10.5, 9, "#8c2625"), dot(-10.5, 7.5, "#e74b40"),
+        dot(10.5, 9, "#617270"), dot(10.5, 7.5, "#1a2a2c"),
+        line("M-14 0H-7M-10.5 -3.5V3.5M7 0H14", "#fff", 2),
+      );
+    case "switch":
+      return h.g.children(
+        box(-16, -10, 32, 21, "#737c7b", 3),
+        box(-16, -11, 32, 20, "#384342", 3),
+        box(-13, -8, 26, 14, "#101a19", 2),
+        h.g.attr("transform", part.closed ? "translate(6 0)" : "translate(-6 0)").children(
+          box(-6, -7, 12, 13, part.closed ? "#cb7029" : "#8c9796", 2),
+          box(-6, -8, 12, 12, part.closed ? "#ffac4b" : "#d2d9d7", 2),
+          line("M-3 -5V1M0 -5V1M3 -5V1", "#0004", 1.3),
+        ),
+      );
+    case "led": {
+      const id = "bench-led-" + part.id;
+      return h.g.children(
+        h.defs.children(
+          h.radialGradient.id(id).children(
+            h.stop.attrs({ offset: "0", "stop-color": lit ? "#fffadb" : "#d55950" }),
+            h.stop.attrs({ offset: ".57", "stop-color": lit ? "#ff804a" : "#b0232d" }),
+            h.stop.attrs({ offset: "1", "stop-color": lit ? "#ff2e20" : "#810e1b" }),
+          ),
+        ),
+        lit ? dot(0, 15, "#ff473855").class("shine").attr("pointer-events", "none") : null,
+        // Flat rim at the cathode (b). The anode (a) is on the left.
+        h.path.attrs({ d: "M12 -7A14 14 0 1 0 12 7Z", fill: lit ? "#ff5b38" : "#aa3335", stroke: "#831527" }),
+        dot(0, 11.5, "url(#" + id + ")").attr("stroke", "#730d1c"),
+        line("M-7 -5Q-5 -9 0 -9", "#ffffffa8", 2),
+        line("M-9 1H-3M-6 -2V4M3 1H9", lit ? "#681220" : "#fff", 1.75),
+      );
+    }
+  }
+}
+
+/** Local x runs from pin a to pin b. The caller rotates the body and keeps labels upright. */
+export function componentBody<M>(
+  h: Html.H<M>, part: Device, length: number, lit: boolean, selected: boolean,
+) {
+  const { box, dot, line } = shapes(h);
+  const half = length / 2;
+  const wire = "M" + -half + " 0H" + half;
+  const width = { resistor: 64, led: 28, source: 46, switch: 32 }[part.kind];
+  const scale = Math.min(1, Math.max(20, length - 8) / width);
+  const height = { resistor: 20, led: 28, source: 26, switch: 22 }[part.kind];
+  return h.g.attr("stroke", "none").children(
+    line(wire, "#1d302f33", 6).attr("transform", "translate(0 2)"),
+    line(wire, "#646e73", 5),
+    line(wire, "#d6dedf", 2.5).attr("transform", "translate(0 -.5)"),
+    ...[-half, half].map(x => dot(x, 3, "#dce2e1").attr("stroke", "#545e61")),
+    selected ? box(-(width * scale / 2 + 3), -height / 2 - 3, width * scale + 6, height + 6, "none", 6)
+      .attrs({ stroke: accent, "stroke-width": "2", "pointer-events": "none" }) : null,
+    h.g.attr("transform", "scale(" + scale + " " + (part.kind === "led" ? scale : 1) + ")").children(
+      housing(h, part, lit),
+    ),
+  );
+}

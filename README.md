@@ -2,8 +2,8 @@
 
 A browser workbench for learning electronics. **First light** is a working
 experiment with one fixed circuit. Look at a breadboard, switch to the
-schematic and see how the same LED responds. **Draw circuit** opens a
-blank schematic where you can wire your own circuit.
+schematic and see how the same LED responds. Start your own design with
+**Draw circuit** or **Wire board**.
 
 ## Run locally
 
@@ -52,6 +52,26 @@ pipe a drawing into `node dist/cli.js --schematic -` to inspect nets and
 measurements without a browser. The [drawing tests](test/drawing.test.js)
 show its JSON structure. Wires reference named pins or junctions, so
 moving a symbol keeps it connected.
+
+## Wire a breadboard
+
+Choose **Wire board**, add a breadboard and open **Build First light** in
+the inspector for step-by-step hole addresses. Select a part or a jumper
+and click two free holes. Switches and LEDs need a gap of two grid units
+between leads. The first LED pin is the anode. Each strip connects five
+holes on one side of the center gap. Hover over a hole to reveal its net
+or choose it from **Probe a hole** to keep the reading visible.
+
+Drag a board by its frame. Use **Move** on a part to reposition its first
+lead and keep the spacing. **Rotate** turns the part about that lead or
+reverses it when the turn cannot fit. **Flip** exchanges the two leads.
+Select a jumper to change its color, move its ends or drag its bend
+handles. Automatic routes follow the boards. Edited bends stay at their
+workbench coordinates until you choose **Auto route**.
+
+Drag the background to pan, even between clicks on different boards.
+**Fit** shows the entire workbench. The [board model](docs/board.md)
+explains physical connections and headless simulation.
 
 ## Build and verify
 

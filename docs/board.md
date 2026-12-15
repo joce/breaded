@@ -64,3 +64,19 @@ lexicographically smallest connected hole ID as its name. That name can
 change when wiring changes, so store references to pins or holes for later
 probing. The trace checks pin placement and occupancy only. It omits body
 clearance, contact resistance and the internal behavior of components.
+
+## Working with an editable board
+
+After building, pipe the workbench JSON into `node dist/cli.js --bench -`.
+The output includes the circuit, the simulator report and a map of every
+hole and pin to its net. The [editor tests](../test/bench.test.js) include
+a complete LED example. This format adds part settings and physical
+positions to the connectivity-only input used by `--trace`.
+
+Each board has an ID, a center point, a clockwise quarter-turn count and
+a flag for split rails. Row j is at the top in the starting orientation,
+as in First light. Resistors and supply leads are flexible. An LED or
+switch spans two terminal-strip pitches. All components use one board.
+Jumpers may cross between boards. Automatic routes use an empty bend list.
+Manual bends are points on the workbench. A single occupied contact still
+belongs to its strip even when the simulator finds no path back to power.

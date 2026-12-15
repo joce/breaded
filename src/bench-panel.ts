@@ -1,0 +1,131 @@
+import type { Html } from "effect/ui/html";
+import type { Color } from "./bench.js";
+import { type Analysis, colors } from "./bench-canvas.js";
+import { format, settings } from "./inspector.js";
+import { Act, type Workbench } from "./workbench.js";
+
+type H = Html.H<Act>;
+const names = { led: "LED", resistor: "Resistor", source: "Supply", switch: "Switch" };
+
+export function benchHint(m: Workbench) {
+  if (!m.bench.boards.length) return "Add a breadboard to begin.";
+  if (m.tool === "pan") return "Drag to pan. Press Esc to resume " + m.resume + ".";
+  if (m.tool === "move") return "Choose the new hole for " + m.selected + ".a. The other lead moves with it.";
+  if (m.tool === "from" || m.tool === "to") return "Choose a free hole for this end of " + m.selected + ".";
+  if (m.tool === "select") {
+    if (m.bench.jumpers.some(w => w.id === m.selected)) return "Drag a square to reroute the jumper.";
+    return "Point to a hole to trace its connections. Click to hold the reading.";
+  }
+  if (m.tool === "jumper") return m.first ? "From " + m.first + " · Choose the other end." : "Choose a free hole for the first end.";
+  const pin = m.tool === "source" ? (m.first ? "negative (−)" : "positive (+)")
+    : m.tool === "led" ? (m.first ? "cathode (−)" : "anode (+)") : m.first ? "second" : "first";
+  const spacing = m.first && (m.tool === "led" || m.tool === "switch") ? " Leave one hole between leads." : "";
+  return names[m.tool] + " · Click the " + pin + " lead position." + spacing;
+}
+
+function swatches(h: H, current: Color) {
+  return h.div.class("swatches").children(...(Object.keys(colors) as Color[]).map(color =>
+    h.button.attrs({ "aria-pressed": current === color ? "true" : "false", "aria-label": "Use " + color, title: color })
+      .on("click", Act.Color({ color })).children(h.span.attr("style", "background:" + colors[color]))));
+}
+
+function meter(h: H, m: Workbench, { report, holes, pins }: Analysis, probing: string) {
+  const { measurements: reading } = report;
+  const source = m.bench.parts.find(p => p.part.kind === "source")?.part;
+  const part = m.bench.parts.find(p => p.part.id === m.selected)?.part ?? source;
+  const reference = source ? "Relative to " + source.id + ".b" : "No supply";
+  const volts = (net: string) => {
+    const v = reading?.volts[net];
+    return v !== undefined ? format(v) + " V" : reading ? "Floating" : "—";
+  };
+  if (probing && holes[probing]) {
+    const net = holes[probing];
+    const onNet = (entry: [string, string]) => entry[1] === net;
+    const connected = Object.entries(pins).filter(onNet).map(([pin]) => pin);
+    const contacts = Object.entries(holes).filter(onNet).map(([id]) => id);
+    return h.section.class("meter").children(
+      "Voltage at " + probing, h.output.children(volts(net)), h.small.children(reference),
+      h.div.class("net-pins").children(connected.join(" · ") || "No leads on this net"),
+      h.details.children(
+        h.summary.children(contacts.length + " connected holes"),
+        h.p.children(contacts.join(" · ")),
+      ),
+    );
+  }
+  if (!part) return null;
+  const current = reading?.amps[part.id];
+  const supply = part.kind === "source";
+  return h.section.class("meter").children(
+    supply ? "Current out of " + part.id + ".a" : "Current through " + part.id + " · a → b",
+    h.output.children(current === undefined ? "—" : format(current * (supply ? -1000 : 1000)), h.small.children(" mA")),
+    ...["a", "b"].map(side => {
+      const pin = part.id + "." + side;
+      return h.div.class("row").children(h.span.children(pin), h.strong.children(volts(pins[pin]!)));
+    }),
+    h.small.children(reference),
+  );
+}
+
+export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: string) {
+  const { bench: b, selected } = m;
+  const { report } = analysis;
+  const board = b.boards.find(board => board.id === selected);
+  const mounted = b.parts.find(p => p.part.id === selected);
+  const wire = b.jumpers.find(w => w.id === selected);
+  const option = (id: string, title: string) => h.option.attr("value", id).children(id + " · " + title);
+  const button = (name: string, act: Act) => h.button.on("click", act).children(name);
+  const note = (message: string) => h.p.class("wiring-note").attr("role", "status").children(message);
+  const open = b.parts.find(p => p.part.kind === "switch" && !p.part.closed);
+  const first = report.diagnostics.find(d => d.code !== "Floating");
+  const warning = first?.message ?? (open ? open.part.id + " is open. Current cannot cross the gap." :
+    report.diagnostics.length ? "A strip has no path to the supply. Trace its connected holes to check the wiring." : "");
+  const placing = m.tool !== "select" && m.tool !== "pan";
+  return h.aside.class("inspector bench-panel").children(
+    h.h2.children("Inspector"),
+    h.details.class("first-loop").children(
+      h.summary.children("Build First light"),
+      h.ol.children(
+        h.li.children("Add a board. Choose Supply and click top+5, then top−2."),
+        h.li.children("Place a switch at g7 and g9, a resistor at c9 and c17 and an LED at g23 and g25, in that order."),
+        h.li.children("Add five jumpers. Connect top+7 to i7, f9 to d9, e17 to h17, i17 to i23 and j25 to top−25."),
+        h.li.children("Select D1. Expect 9.09 mA. Remove the last jumper, check for zero current and choose Undo."),
+      ),
+    ),
+    m.notice || !m.saved ? note(m.notice || "Your work is unsaved. Keep this tab open.") : null,
+    b.boards.length ? h.select.attr("aria-label", "Inspect item").value(selected)
+      .on("input", ({ value }) => Act.Pick({ id: value })).children(
+        h.option.attr("value", "").children("Workbench overview"),
+        ...b.boards.map(board => option(board.id, "Breadboard")),
+        ...b.parts.map(p => option(p.part.id, names[p.part.kind])),
+        ...b.jumpers.map(w => option(w.id, w.from + " → " + w.to)),
+      ) : null,
+    placing ? h.div.class("place-hint").children(h.strong.children(benchHint(m)),
+      m.first ? h.p.children("First lead at " + m.first) : null, button("Cancel", Act.Cancel())) : null,
+    board ? h.div.children(
+      h.p.children("400 contacts · " + (board.split ? "Rails split after column 15" : "Continuous rails")),
+      h.div.class("edit-actions").children(button("Rotate 90°", Act.Rotate()), button(board.split ? "Join rails" : "Split rails", Act.Split())),
+      h.p.children("Drag the frame to move the board. Deleting it also removes attached parts and wires."),
+    ) : null,
+    mounted ? h.div.children(
+      settings(h, mounted.part, Act.Toggle(), value => Act.Value({ value })),
+      h.p.children("a · " + mounted.a + "     b · " + mounted.b),
+      h.div.class("edit-actions").children(button("Move", Act.Tool({ tool: "move" })), button("Rotate", Act.Rotate()), button("Flip", Act.Flip())),
+    ) : null,
+    wire || m.tool === "jumper" ? swatches(h, wire?.color ?? m.color) : null,
+    wire ? h.div.children(
+      h.p.children("Click an endpoint below to move it."),
+      h.div.class("edit-actions").children(button(wire.from, Act.Tool({ tool: "from" })), button(wire.to, Act.Tool({ tool: "to" }))),
+      h.div.class("edit-actions").children(button("Add bend", Act.Bend()), button("Auto route", Act.ResetRoute())),
+    ) : null,
+    selected ? h.button.class("remove").on("click", Act.Delete()).children("Delete " + selected) : null,
+    b.boards.length && !placing ? h.select.attr("aria-label", "Probe a hole").value(m.contact)
+      .on("input", ({ value }) => Act.Hole({ address: value })).children(
+        h.option.attr("value", "").children("Probe a hole…"),
+        ...Object.keys(analysis.holes).map(id => h.option.attr("value", id).children(id)),
+      ) : null,
+    meter(h, m, analysis, probing),
+    b.parts.length && warning ? note(warning) : null,
+    !b.parts.length && !placing ? h.p.children("Each column has two separate strips. The five holes a–e are joined, as are f–j. Use a jumper to cross the center gap.") : null,
+    h.div.class("sketch-keys").children("R rotate · Delete remove · Esc cancel"),
+  );
+}

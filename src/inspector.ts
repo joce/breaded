@@ -6,11 +6,11 @@ import { Action, type Sketch } from "./sketch.js";
 type H = Html.H<Action>;
 const labels = { source: "DC supply", led: "LED", resistor: "Resistor", switch: "Switch" };
 
-function settings(h: H, part: Device) {
+export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M) {
   if (part.kind === "switch") {
     return h.div.class("row").children(
       h.strong.children(part.closed ? "Closed" : "Open"),
-      h.button.class("primary").on("click", Action.Toggle()).children(part.closed ? "Open switch" : "Close switch"),
+      h.button.class("primary").on("click", toggle).children(part.closed ? "Open switch" : "Close switch"),
     );
   }
   const [label, value] = part.kind === "source" ? ["Supply voltage (V)", part.volts] as const
@@ -20,7 +20,7 @@ function settings(h: H, part: Device) {
   return h.form.key(part.id + ":" + value).on("submit", ({ fields }) => {
     if (!fields.setting?.trim()) return;
     const next = Number(fields.setting);
-    return Number.isFinite(next) ? Action.SetValue({ value: next }) : undefined;
+    return Number.isFinite(next) ? set(next) : undefined;
   }).children(
     h.label.attr("for", "setting").children(label),
     h.div.class("row").children(
@@ -30,7 +30,7 @@ function settings(h: H, part: Device) {
   );
 }
 
-function format(value: number) {
+export function format(value: number) {
   const size = Math.abs(value);
   return size >= 10000 || (size > 0 && size < 0.01) ? value.toExponential(2) : value.toFixed(2);
 }
@@ -116,7 +116,7 @@ export function inspector(h: H, m: Sketch, report: Report) {
         ...drawing.junctions.map(({ id }) => option(id, "Junction")),
         ...drawing.wires.map(({ id, from, to }) => option(id, "Wire · " + from + " to " + to)),
       ),
-    part ? settings(h, part) : null,
+    part ? settings(h, part, Action.Toggle(), value => Action.SetValue({ value })) : null,
     selected ? h.div.class("row edit-actions").children(
       part ? h.button.on("click", Action.Rotate()).children("Rotate 90°")
         : drawing.junctions.some(j => j.id === selected)
