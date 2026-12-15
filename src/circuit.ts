@@ -3,6 +3,7 @@ import { IdealLoop, solve, type Part, type Reading } from "./dc.js";
 import { Id } from "./identity.js";
 import { FloatingTerminal } from "./nonlinear.js";
 import { packagePins } from "./packages.js";
+import { isMemory, memoryImage } from "./memory.js";
 import { inspectLogic, type LogicFrame } from "./digital.js";
 import { Chip } from "./library.js";
 import { checkPlaceable } from "./combinational.js";
@@ -25,13 +26,19 @@ export const Definition = Chip.check(Schema.makeFilter(chip => {
 }));
 export const BuiltIn = Schema.Literals([
   "74LS00", "74LS173A", "74LS245", "74LS283", "NE555", "BCD10", "COUNT60", "COUNT24",
-  "BCD-CC", "BCD-CA", "SEG7-CC", "SEG7-CA",
+  "BCD-CC", "BCD-CA", "SEG7-CC", "SEG7-CA", "RAM16", "EEPROM256",
 ]);
 export const ChipChoice = Schema.Union([BuiltIn, Definition]);
 export const Device = Schema.Union([
   Schema.Struct({ id: Id, kind: Schema.Literal("ic"), chip: ChipChoice,
+    image: Schema.optionalKey(Schema.String),
     preset: Schema.optionalKey(Schema.Int), carry: Schema.optionalKey(Schema.Boolean) })
-    .check(Schema.makeFilter(({ chip, preset, carry }) => {
+    .check(Schema.makeFilter(({ chip, image, preset, carry }) => {
+      if (image !== undefined) {
+        if (!isMemory(chip)) return "Only memory chips accept a byte image.";
+        try { memoryImage(chip, image); }
+        catch (error) { return error instanceof Error ? error.message : "Invalid memory image."; }
+      }
       if (preset === undefined && carry === undefined) return;
       if (chip !== "COUNT60" && chip !== "COUNT24") return "Only paired counters accept a preset.";
       if (carry && preset !== 0) return "A high carry requires a zero preset.";
@@ -48,6 +55,11 @@ export const Device = Schema.Union([
   Schema.Struct({ id: Id, kind: Schema.Literal("led"), drop: Positive }),
 ]);
 export type Device = typeof Device.Type;
+
+export function canConfigure(part: Device, next: Device) {
+  return part.id === next.id && part.kind === next.kind &&
+    (part.kind !== "ic" || (next.kind === "ic" && isMemory(part.chip) && part.chip === next.chip));
+}
 
 export type Side = "a" | "b" | "base" | `${number}`;
 export function sides(part: Device): readonly Side[] {
@@ -104,8 +116,8 @@ function applyCommands(circuit: Circuit, commands: readonly Edit[]): Circuit {
         parts.set(command.part.id, { ...command.part });
         break;
       case "Configure":
-        if (command.part.kind === "ic") throw new Error("Remove and place the chip to change its definition.");
-        if (requirePart(command.part.id).kind !== command.part.kind) {
+        if (!canConfigure(requirePart(command.part.id), command.part)) {
+          if (command.part.kind === "ic") throw new Error("Remove and place the chip to change its definition.");
           throw new Error("Cannot change component type for " + command.part.id);
         }
         parts.set(command.part.id, { ...command.part });

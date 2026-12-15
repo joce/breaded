@@ -5,6 +5,8 @@ import { Action, type Sketch } from "./sketch.js";
 import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
 import { Analyzer, pinout } from "./logic-panel.js";
+import { MemoryPanel } from "./memory-panel.js";
+import { isMemory, memoryImage } from "./memory.js";
 import { isDisplay, isDecoder, isPair, partNumber } from "./packages.js";
 import { readDrawing } from "./portable.js";
 import rc from "../examples/rc.breaded.json?raw";
@@ -29,7 +31,11 @@ type H = Html.H<Action>;
 const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Switch", capacitor: "Capacitor",
   diode: "Diode", npn: "NPN transistor", ic: "74LS00" };
 
-export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
+export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
+  if (part.kind === "ic" && isMemory(part.chip)) return MemoryPanel(h, {
+    props: { id: part.id, kind: part.chip, image: memoryImage(part.chip, part.image), circuit },
+    onEmit: event => configure({ ...part, image: event.image }),
+  });
   if (part.kind === "ic" && part.chip === "74LS173A") return h.div.class("chip-info").children(
     h.strong.children("4-bit register · 18 ns"),
     h.p.children("Wire pin 16 to 5 V and pin 8 to ground. Ground M and N to see Q. Raising either releases the outputs without erasing the stored bits."),
@@ -254,7 +260,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
         ...drawing.junctions.map(({ id }) => option(id, "Junction")),
         ...drawing.wires.map(({ id, from, to }) => option(id, "Wire · " + from + " to " + to)),
       ),
-    part ? settings(h, part, Action.Toggle(), value => Action.SetValue({ value }), part => Action.Configure({ part })) : null,
+    part ? settings(h, part, circuit, Action.Toggle(), value => Action.SetValue({ value }), part => Action.Configure({ part })) : null,
     symbol?.origin && part?.kind !== "ic" ? h.div.class("origins").children(
       h.strong.children("Original holes"),
       h.p.children(selected + ".a → " + symbol.origin.a),

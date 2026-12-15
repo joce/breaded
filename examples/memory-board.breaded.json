@@ -1,0 +1,54 @@
+{
+  "kind": "board",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "boards": [
+      {"id": "B1", "at": {"x": 0, "y": 0}, "turn": 0, "split": false}
+    ],
+    "parts": [
+      {"part": {"id": "V1", "kind": "source", "volts": 5}, "a": "B1.bottom+2", "b": "B1.bottom-4"},
+      {"part": {"id": "Write", "kind": "source", "volts": 5, "pulse": {"low": 0, "period": 1e-7, "duty": 0.5}}, "a": "B1.c27", "b": "B1.c29"},
+      {"part": {"id": "ROM", "kind": "ic", "chip": "EEPROM256", "image": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5AFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"}, "a": "B1.e3", "b": "B1.f14"},
+      {"part": {"id": "RAM", "kind": "ic", "chip": "RAM16"}, "a": "B1.e17", "b": "B1.f28"},
+      {"part": {"id": "Protect", "kind": "switch", "closed": false}, "a": "B1.h18", "b": "B1.h20"},
+      {"part": {"id": "R1", "kind": "resistor", "ohms": 10000}, "a": "B1.j20", "b": "B1.top-20"}
+    ],
+    "jumpers": [
+      {"id": "W1", "from": "B1.top+1", "to": "B1.bottom+1", "color": "red", "bends": [{"x": -318, "y": -180},{"x": -318, "y": 160}]},
+      {"id": "W2", "from": "B1.top-2", "to": "B1.bottom-2", "color": "blue", "bends": [{"x": -305, "y": -160},{"x": -305, "y": 180}]},
+      {"id": "W3", "from": "B1.j3", "to": "B1.top+3", "color": "red", "bends": []},
+      {"id": "W4", "from": "B1.j6", "to": "B1.top+5", "color": "red", "bends": []},
+      {"id": "W5", "from": "B1.j17", "to": "B1.top+17", "color": "red", "bends": []},
+      {"id": "W6", "from": "B1.j18", "to": "B1.top+19", "color": "red", "bends": []},
+      {"id": "W7", "from": "B1.a3", "to": "B1.bottom+3", "color": "red", "bends": []},
+      {"id": "W8", "from": "B1.a5", "to": "B1.bottom+5", "color": "red", "bends": []},
+      {"id": "W9", "from": "B1.a8", "to": "B1.bottom+8", "color": "red", "bends": []},
+      {"id": "W10", "from": "B1.a10", "to": "B1.bottom+10", "color": "red", "bends": []},
+      {"id": "W11", "from": "B1.a13", "to": "B1.bottom+13", "color": "red", "bends": []},
+      {"id": "W12", "from": "B1.a17", "to": "B1.bottom+17", "color": "red", "bends": []},
+      {"id": "W13", "from": "B1.a18", "to": "B1.bottom+19", "color": "red", "bends": []},
+      {"id": "W14", "from": "B1.a19", "to": "B1.bottom+20", "color": "red", "bends": []},
+      {"id": "W15", "from": "B1.a20", "to": "B1.bottom+21", "color": "red", "bends": []},
+      {"id": "W16", "from": "B1.a26", "to": "B1.bottom+26", "color": "red", "bends": []},
+      {"id": "W17", "from": "B1.a4", "to": "B1.bottom-5", "color": "blue", "bends": []},
+      {"id": "W18", "from": "B1.a6", "to": "B1.bottom-7", "color": "blue", "bends": []},
+      {"id": "W19", "from": "B1.a7", "to": "B1.bottom-8", "color": "blue", "bends": []},
+      {"id": "W20", "from": "B1.a9", "to": "B1.bottom-9", "color": "blue", "bends": []},
+      {"id": "W21", "from": "B1.a11", "to": "B1.bottom-11", "color": "blue", "bends": []},
+      {"id": "W22", "from": "B1.a12", "to": "B1.bottom-13", "color": "blue", "bends": []},
+      {"id": "W23", "from": "B1.a14", "to": "B1.bottom-14", "color": "blue", "bends": []},
+      {"id": "W24", "from": "B1.a25", "to": "B1.bottom-25", "color": "blue", "bends": []},
+      {"id": "W25", "from": "B1.a28", "to": "B1.bottom-28", "color": "blue", "bends": []},
+      {"id": "W26", "from": "B1.a29", "to": "B1.bottom-29", "color": "blue", "bends": []},
+      {"id": "W27", "from": "B1.i7", "to": "B1.i21", "color": "green", "bends": [{"x": -170, "y": -122},{"x": 110, "y": -122}]},
+      {"id": "W28", "from": "B1.i8", "to": "B1.i22", "color": "violet", "bends": [{"x": -150, "y": -135},{"x": 130, "y": -135}]},
+      {"id": "W29", "from": "B1.i9", "to": "B1.i23", "color": "yellow", "bends": [{"x": -130, "y": -148},{"x": 150, "y": -148}]},
+      {"id": "W30", "from": "B1.i10", "to": "B1.i24", "color": "black", "bends": [{"x": -110, "y": -161},{"x": 170, "y": -161}]},
+      {"id": "W31", "from": "B1.i11", "to": "B1.i25", "color": "green", "bends": [{"x": -90, "y": -174},{"x": 190, "y": -174}]},
+      {"id": "W32", "from": "B1.i12", "to": "B1.i26", "color": "violet", "bends": [{"x": -70, "y": -187},{"x": 210, "y": -187}]},
+      {"id": "W33", "from": "B1.i13", "to": "B1.i27", "color": "yellow", "bends": [{"x": -50, "y": -200},{"x": 230, "y": -200}]},
+      {"id": "W34", "from": "B1.i14", "to": "B1.i28", "color": "black", "bends": [{"x": -30, "y": -213},{"x": 250, "y": -213}]}
+    ]
+  }
+}

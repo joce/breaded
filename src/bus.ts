@@ -15,6 +15,10 @@ export function words({ id, chip }: IC): Word[] {
   const group = (name: string, numbers: number[]): Word =>
     ({ label: id + "." + name, pins: numbers.map(n => id + "." + n) });
   switch (chip) {
+    case "RAM16": case "EEPROM256": return [
+      group("Data", [13, 14, 15, 16, 17, 18, 19, 20]),
+      group("Address", chip === "RAM16" ? [4, 3, 2, 1] : [8, 7, 6, 5, 4, 3, 2, 1]),
+    ];
     case "74LS173A": return [group("Q", [6, 5, 4, 3]), group("D", [11, 12, 13, 14])];
     case "74LS245": return [group("A", [9, 8, 7, 6, 5, 4, 3, 2]), group("B", [11, 12, 13, 14, 15, 16, 17, 18])];
     case "74LS283": return [group("Sum", [10, 13, 1, 4]), group("A", [12, 14, 3, 5]), group("B", [11, 15, 2, 6])];

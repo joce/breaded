@@ -1,8 +1,10 @@
 export type Level = "0" | "1" | "X" | "Z";
+export type MemorySnapshot = { image: string; invalid: boolean };
 /** A package shares one cell across its output pins. Return the complete
  * next state, including any edge history. The first sample has no history. */
 export type Cell = {
   sample: (previous: readonly Level[] | undefined, inputs: readonly Level[]) => readonly Level[];
+  snapshot?: (state: readonly Level[]) => MemorySnapshot & { id: string };
 };
 export type Gate = {
   pin: string;
@@ -155,6 +157,7 @@ function oscillatingGate(gates: readonly Gate[], cycle: Frame[]) {
  * Commit one simultaneous batch before resolving nets and evaluating gates. */
 export function simulateLogic(gates: readonly Gate[], drives: readonly Drive[], until: number): {
   frames: Frame[]; warnings: LogicWarning[];
+  memories?: Record<string, MemorySnapshot>;
 } {
   if (!Number.isSafeInteger(until) || until < 0) throw new Error("End time must be a nonnegative whole number of ns.");
   gates = [...gates].sort(byPin);
@@ -255,5 +258,11 @@ export function simulateLogic(gates: readonly Gate[], drives: readonly Drive[], 
       }
     }
   }
-  return { frames, warnings };
+  const snapshots = new Map<string, MemorySnapshot>();
+  for (const [cell, memory] of cells) {
+    if (!cell.snapshot) continue;
+    const { id, ...contents } = cell.snapshot(memory.state!);
+    snapshots.set(id, contents);
+  }
+  return snapshots.size ? { frames, warnings, memories: Object.fromEntries(snapshots) } : { frames, warnings };
 }

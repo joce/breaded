@@ -14,12 +14,14 @@ import timer from "../examples/timer-board.breaded.json?raw";
 import count from "../examples/count-board.breaded.json?raw";
 import clock from "../examples/clock-board.breaded.json?raw";
 import bus from "../examples/bus-board.breaded.json?raw";
+import memory from "../examples/memory-board.breaded.json?raw";
 import { clockPanel } from "./clock-panel.js";
 
 const examples = [
   ["Count to nine", count], ["555 clock & single step", timer], ["74LS00 NAND indicator", nand],
   ["24-hour clock", clock],
   ["8-bit register and bus", bus],
+  ["Copy a byte into RAM", memory],
 ] as const;
 
 type H = Html.H<Act>;
@@ -148,7 +150,7 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
       h.p.children("Drag the frame to move the board. Deleting it also removes attached parts and wires."),
     ) : null,
     mounted ? h.div.children(
-      settings(h, mounted.part, Act.Toggle(), value => Act.Value({ value }), part => Act.Configure({ part })),
+      settings(h, mounted.part, analysis.circuit, Act.Toggle(), value => Act.Value({ value }), part => Act.Configure({ part })),
       mounted.part.kind === "ic" ? null : h.p.children(mounted.part.kind === "npn"
         ? "Collector " + mounted.a + " · Base " + baseHole(mounted) + " · Emitter " + mounted.b
         : "a · " + mounted.a + "     b · " + mounted.b),
