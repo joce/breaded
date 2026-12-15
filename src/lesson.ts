@@ -1,4 +1,6 @@
 import * as Schema from "effect/Schema";
+import * as Effect from "effect/Effect";
+import { keys, type StoragePort } from "./storage.js";
 import { solve } from "./dc.js";
 import { netlist } from "./circuit.js";
 import { buildLesson } from "./first-light.js";
@@ -20,6 +22,16 @@ export const defaults: Project = {
 
 export function parseProject(text: string): Project {
   return Schema.decodeUnknownSync(Project)(JSON.parse(text), { onExcessProperty: "error" });
+}
+
+// A null project suppresses the startup save. Preserve the exact value we
+// read so a subsequent edit or backup import can safely replace it.
+export function restoreLesson(storage: StoragePort) {
+  return Effect.try(() => storage.getItem(keys.lesson)).pipe(
+    Effect.flatMap(stored => Effect.try(() => ({ project: stored === null ? defaults : parseProject(stored), stored }))
+      .pipe(Effect.orElseSucceed(() => ({ project: null, stored })))),
+    Effect.orElseSucceed(() => ({ project: null, stored: null })),
+  );
 }
 
 export function evaluate(project: Project) {

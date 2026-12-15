@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema } from "effect";
 import { Command, Component } from "effect/ui";
 import { BrowserHost, Html, HtmlFiles } from "effect/ui/html";
-import { defaults, evaluate, parseProject, Project, type Experiment } from "./lesson.js";
+import { defaults, evaluate, parseProject, Project, restoreLesson, type Experiment } from "./lesson.js";
 import { Message } from "./messages.js";
 import { breadboard, schematic } from "./diagrams.js";
 import { holeNets, probe } from "./first-light.js";
@@ -18,11 +18,6 @@ const Model = Schema.Struct({
   exporting: Schema.Boolean, copyStatus: Schema.String,
   probing: Schema.Boolean, hole: Schema.String,
 });
-
-const restoreLesson = Effect.try(() => {
-  const stored = browserStorage.getItem(keys.lesson);
-  return { project: stored === null ? defaults : parseProject(stored), stored };
-}).pipe(Effect.orElseSucceed(() => ({ project: null, stored: null })));
 
 const Download = Command.make("Download", { args: Project }, project =>
   HtmlFiles.download(new File([JSON.stringify(project, null, 2)], "first-light.breaded.json", {
@@ -289,5 +284,5 @@ if (editor === "board") {
   document.title = copy ? "Board copy · Breaded" : "My schematic · Breaded";
   Effect.runFork(Effect.flatMap(restoreSketch(copy), initial => Layer.launch(BrowserHost.mount(Editor, initial, container))));
 } else {
-  Effect.runFork(Effect.flatMap(restoreLesson, initial => Layer.launch(BrowserHost.mount(App, initial, container))));
+  Effect.runFork(Effect.flatMap(restoreLesson(browserStorage), initial => Layer.launch(BrowserHost.mount(App, initial, container))));
 }

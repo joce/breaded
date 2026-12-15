@@ -173,6 +173,13 @@ function compile(circuit: Circuit) {
 }
 type Network = ReturnType<typeof compile>;
 
+// Use the same fixed-drop test for signal bias and meter readings. A
+// floating end or a reverse-biased LED leaves the open solution intact.
+function conducts(volts: ReadonlyMap<string, number>, a: string, b: string, drop: number) {
+  const va = volts.get(a), vb = volts.get(b);
+  return va !== undefined && vb !== undefined && va - vb > drop + 1e-12;
+}
+
 // Integer edge times are rounded from seconds once per period and high interval.
 // No dependence on display refresh or on the analog scope's sample spacing.
 function inputs(n: Network, until: number, dc: boolean, manual?: Manual) {
@@ -218,12 +225,21 @@ function inputs(n: Network, until: number, dc: boolean, manual?: Manual) {
   const nodes = new Set(n.terminals.filter(p => !["analog", "segment", "common"].includes(p.role))
     .map(p => n.net(p.pin)).filter(name => !n.direct.has(name)));
   if (n.resistors.length && !n.parallel && nodes.size) {
-    const bias = prepare([...n.supplies, ...n.resistors], n.ground, 0);
+    const branches = [...n.supplies, ...n.resistors];
+    const bias = prepare(branches, n.ground, 0);
+    // An LED directly across two stiff rails cannot bias an input. Leave
+    // its overconstraint to the meter so unrelated logic is still visible.
+    const led = n.led && !(n.direct.has(n.led.a) && n.direct.has(n.led.b)) ? n.led : undefined;
+    let clamped: typeof bias | undefined;
     const volts = new Map<string, number>();
     const last = new Map<string, Level>();
     for (const time of [...changes.keys()].sort((a, b) => a - b)) {
       for (const [pin, value] of changes.get(time)!) volts.set(pin, value);
-      const solution = bias(volts);
+      let solution = bias(volts);
+      if (led && conducts(solution.volts, led.a, led.b, led.drop)) {
+        clamped ??= prepare([...branches, led], n.ground, 0);
+        solution = clamped(volts);
+      }
       for (const net of nodes) {
         const v = solution.volts.get(net);
         if (v === undefined || last.get(net) === ttl(v)) continue;
@@ -356,8 +372,7 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
   if (n.led) {
     const { drop, id } = n.led;
     const { a, b } = ends(id);
-    const va = solution.volts.get(a), vb = solution.volts.get(b);
-    if (va !== undefined && vb !== undefined && va - vb > drop + 1e-12) {
+    if (conducts(solution.volts, a, b, drop)) {
       branches.push({ ...n.led, a, b });
       solution = solve();
     } else solution.amps.set(id, 0);
