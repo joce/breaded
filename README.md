@@ -25,6 +25,10 @@ Open the [NAND indicator](docs/logic.md) to see why a low output lights
 an LED. Place a 74LS00 across the breadboard gap and use the logic analyzer
 to see the nanoseconds between an input edge and its effect.
 
+Build a [custom counter and passive filter](docs/models.md) in the IC
+library. Drive the counter from a voltage divider, trace its reset and
+probe components inside the filter. Both examples work offline.
+
 Try the [555 timer](docs/timer.md) to turn a capacitor into a clock.
 Change a resistor to stretch the high part of a pulse, then compare a
 bouncing button with a debounced single step.

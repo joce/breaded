@@ -78,11 +78,15 @@ export function advice(circuit: Circuit, report: Report): readonly Advice[] {
       MissingPower: "Check chip power", FloatingInput: "Floating input", Indeterminate: "Unknown level",
       Contention: "Opposing drivers", Unstable: "Unstable feedback", Overcurrent: "Too much current", MissingPin: "Open path",
     };
-    return diagnostics.map(d => ({
-      title: titles[d.code] ?? "No reading", message: d.message,
-      parts: d.net ? [...new Set([...(d.part ? [d.part] : []),
-        ...owners(Object.keys(connections).filter(pin => connections[pin] === d.net))])] : d.part ? [d.part] : [],
-    }));
+    return diagnostics.map(d => {
+      const affected = new Set<string>();
+      if (d.part) affected.add(d.part.split(":")[0]!);
+      if (d.net) {
+        for (const owner of owners(Object.keys(connections).filter(pin => connections[pin] === d.net))) affected.add(owner);
+        if (d.net.startsWith("@")) affected.add(d.net.slice(1).split(/[.:]/)[0]!);
+      }
+      return { title: titles[d.code] ?? "No reading", message: d.message, parts: [...affected] };
+    });
   }
   const notes: Advice[] = [];
   const supplies = parts.filter(p => p.kind === "source");

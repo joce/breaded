@@ -8,6 +8,9 @@ import { pairGates } from "./pair.js";
 import { counterGates } from "./counter.js";
 import { connectDisplays, decoderGates, decoderLimit, illuminated, segmentDrop } from "./segments.js";
 import { compileChip } from "./combinational.js";
+import { expandNetworks } from "./network.js";
+import { machineGates } from "./machine.js";
+import { findLocal, localGates } from "./trusted.js";
 import { oscillator, type Capacitor, type Oscillator } from "./astable.js";
 import { timerEdges, type Manual } from "./timer.js";
 
@@ -33,6 +36,9 @@ function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
   if (isPair(part.chip)) return pairGates(part.id, net, part.chip === "COUNT60" ? 60 : 24, part.preset ?? 0, part.carry);
   if (isDecoder(part.chip)) return decoderGates(part.id, net, part.chip === "BCD-CA", part.chip === "HEX-CC");
   if (part.chip !== "74LS00") {
+    const { pins, model } = part.chip;
+    if (model.kind === "machine") return machineGates(part.id, pins, model, net);
+    if (model.kind === "local") return localGates(part.id, findLocal(pins, model), net);
     const behavior = compileChip(part.chip);
     const inputs = behavior.inputs.map(n => net(pin(n)));
     // A combinational package is one timed stage for either representation.
@@ -331,7 +337,7 @@ function run(n: Network, until: number, dc: boolean, manual?: Manual, watch?: st
 }
 
 export function logicTrace(circuit: Circuit, until: number, manual?: Manual, watch?: string) {
-  const n = compile(circuit);
+  const n = compile(expandNetworks(circuit));
   if (!n.terminals.length) throw new Error("Place an IC to trace logic.");
   const { frames, diagnostics, memories } = run(n, until, false, manual, watch);
   return { unit: "ns", until, frames, diagnostics, timers: n.clocks.map(o => o.timer), ...(memories && { memories }) };
@@ -462,6 +468,7 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>, dri
 }
 
 export function inspectLogic(circuit: Circuit): Report {
+  circuit = expandNetworks(circuit);
   const report: Report = { selection: circuit.selection, measurements: null, diagnostics: [] };
   try {
     const n = compile(circuit);

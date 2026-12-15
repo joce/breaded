@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import type { Circuit } from "./circuit.js";
 import { simulate } from "./transient.js";
+import { expandNetworks } from "./network.js";
 
 const sample = Schema.Struct({
   tick: Schema.Int, time: Schema.Finite, volts: Schema.Record(Schema.String, Schema.Finite),
@@ -31,6 +32,7 @@ export const idle: Screen = {
 };
 
 export function timeStep(circuit: Circuit) {
+  circuit = expandNetworks(circuit);
   const hz = Math.max(...circuit.parts.map(p => p.kind === "source" && p.generator ? p.generator.hz : 0));
   if (hz > 0) return 1 / (100 * hz);
   return circuit.parts.some(p => p.kind === "inductor" || (p.kind === "source" && p.pulse && p.pulse.period <= 0.01))
@@ -56,6 +58,7 @@ function advance(circuit: Circuit, m: Screen, steps: number): Screen {
 /** Every sweep has 10 divisions of 100 samples. Wall time selects a batch
  * size only. The integrator always sees the same fixed simulated interval. */
 export function playback(circuit: Circuit, m: Screen, action: Control): Screen {
+  circuit = expandNetworks(circuit);
   const tick = m.samples.at(-1)?.tick ?? 0;
   switch (action._tag) {
     case "Open": return advance(circuit, {

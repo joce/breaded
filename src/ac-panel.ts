@@ -3,6 +3,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { frequencyResponse } from "./ac.js";
 import { Device, type Circuit } from "./circuit.js";
+import { expandNetworks } from "./network.js";
 
 const Events = UiSchema.TaggedEnum({ Visible: { open: Schema.Boolean } });
 const Props = Schema.Struct({ circuit: Schema.Struct({
@@ -31,7 +32,7 @@ const number = (n: number) => String(Number(n.toPrecision(5)));
 const decimal = (n: number) => Math.abs(n) < 0.005 ? "0.00" : n.toFixed(2);
 const frequency = (hz: number) => hz >= 1e6 ? number(hz / 1e6) + " MHz" :
   hz >= 1000 ? number(hz / 1000) + " kHz" : number(hz) + " Hz";
-const outputs = (c: Circuit) => c.parts.filter(p =>
+const outputs = (c: Circuit) => expandNetworks(c).parts.filter(p =>
   p.kind === "source" || p.kind === "resistor" || p.kind === "capacitor" || p.kind === "inductor" || p.kind === "switch");
 
 function measure(circuit: Circuit, state: State): State {
@@ -141,6 +142,7 @@ function display(h: H, circuit: Circuit, m: State) {
 }
 
 export function canSweep(circuit: Circuit) {
+  circuit = expandNetworks(circuit);
   return circuit.parts.some(p => p.kind === "source") && circuit.parts.length > 1 &&
     outputs(circuit).length === circuit.parts.length;
 }

@@ -2,7 +2,7 @@
 import { Effect, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlFiles } from "effect/ui/html";
-import { Chip, Library, emptyLibrary } from "./library.js";
+import { Chip, Library, emptyLibrary, modelName } from "./library.js";
 import { ChipBuilder } from "./chip-builder.js";
 import { checkPlaceable } from "./combinational.js";
 import { compareChips } from "./compare.js";
@@ -115,9 +115,10 @@ export const Files = Html.component({
         return msg.library ? next.run(LoadLibrary.make({})) : next.run(Command.interrupt(LoadLibrary));
       }
       case "Loaded": case "Saved":
+        const choices = combinational(msg.library);
         return $.evolve({ loaded: true, chips: msg.library, stored: msg.stored, error: "", json: "", importing: false,
           building: false, copied: false, compared: false,
-          left: msg.library.chips[0]?.id ?? "", right: msg.library.chips[1]?.id ?? "" });
+          left: choices[0]?.id ?? "", right: choices[1]?.id ?? "" });
       case "Recover": return $.evolve({ loaded: true, stored: msg.stored, importing: true,
         error: "The local library is unreadable. Import a backup to replace it." });
       case "Import": return $.evolve({ importing: true, error: "", json: "", copied: false });
@@ -161,23 +162,23 @@ export const Files = Html.component({
     };
     const choice = (side: "left" | "right", label: string) =>
       h.select.attr("aria-label", label).value(m[side]).on("input", ({ value }) => Msg.Choose({ side, value })).children(
-        ...m.chips.chips.map(chip => h.option.attr("value", chip.id).children(chip.id)));
+        ...combinational(m.chips).map(chip => h.option.attr("value", chip.id).children(chip.id)));
     const library = () => h.section.class("chip-shelf").children(
       h.div.class("row").children(
         h.strong.children(m.chips.chips.length + " saved locally"),
         h.button.class("primary").on("click", Msg.Build()).children("Create chip"),
       ),
-      h.p.children(!m.chips.chips.length ? "Build an IC from a truth table or a gate circuit. Try the two XOR examples."
+      h.p.children(!m.chips.chips.length ? "Start with an XOR, a two-bit counter, a divider or an RC filter."
         : !canPlace ? "Add a breadboard to place a chip." : "Placed chips keep their current definition in the project."),
       ...m.chips.chips.map((chip, index) => {
         const button = h.button.attr("aria-label", "Place " + chip.id).on("click", Msg.Place({ index }));
         return h.div.class("chip-item").children(
           h.div.children(h.strong.children(chip.id), h.span.children(chip.name),
-            h.small.children((chip.model.kind === "table" ? "Truth table" : "Gates") + " · " + chip.pins.length + " assigned pins")),
+            h.small.children(modelName(chip) + " · " + chip.pins.length + " assigned pins")),
           (canPlace ? button : button.attr("disabled", "")).children("Place"),
         );
       }),
-      m.chips.chips.length < 2 ? null : h.section.class("compare-chips").children(
+      combinational(m.chips).length < 2 ? null : h.section.class("compare-chips").children(
         h.strong.children("Compare two chips"),
         h.p.children("Compare all binary combinations in ascending pin order. Power and ground are excluded."),
         h.div.class("compare-options").children(
@@ -218,3 +219,7 @@ export const Files = Html.component({
     );
   },
 });
+
+function combinational({ chips }: Library) {
+  return chips.filter(c => c.model.kind === "table" || c.model.kind === "gates");
+}

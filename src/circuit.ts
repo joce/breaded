@@ -7,6 +7,7 @@ import { isMemory, memoryImage } from "./memory.js";
 import { inspectLogic, type LogicFrame } from "./digital.js";
 import { Chip } from "./library.js";
 import { checkPlaceable } from "./combinational.js";
+import { expandNetworks } from "./network.js";
 
 // Pin names never change when a symbol moves or a package turns around.
 const Pin = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]{0,63}\.(a|b|base|[1-9]\d*)$/));
@@ -178,7 +179,8 @@ export interface Report {
   diagnostics: Diagnostic[];
 }
 
-export function netlist({ parts, connections }: Circuit): Part[] {
+export function netlist(circuit: Circuit): Part[] {
+  const { parts, connections } = expandNetworks(circuit);
   return parts.map(part => {
     if (part.kind === "ic") throw new Error("Use the logic trace for " + part.id + ".");
     const a = connections[part.id + ".a"];
@@ -196,6 +198,7 @@ export function netlist({ parts, connections }: Circuit): Part[] {
 
 /** Incomplete work is a valid document. Never reuse stale readings after a broken edit. */
 export function inspect(circuit: Circuit): Report {
+  circuit = expandNetworks(circuit);
   const { parts, connections, selection } = circuit;
   if (parts.some(p => p.kind === "ic")) return inspectLogic(circuit);
   const diagnostics: Diagnostic[] = [];

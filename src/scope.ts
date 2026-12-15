@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import { Device, type Circuit } from "./circuit.js";
+import { expandNetworks } from "./network.js";
 import { Control, Screen, idle, playback, sweep, switched, timeStep } from "./playback.js";
 
 const Events = UiSchema.TaggedEnum({ Visible: { open: Schema.Boolean } });
@@ -65,6 +66,7 @@ function graph(h: H, m: Screen, source: string) {
 }
 
 function display(h: H, circuit: Circuit, m: Screen) {
+  circuit = expandNetworks(circuit);
   const steps = [...new Set([timeStep(circuit), ...divisions.map(ms => ms / 100000)])].sort((a, b) => a - b);
   const source = (circuit.parts.find(p => p.kind === "source" && (p.pulse || p.generator)) ??
     circuit.parts.find(p => p.kind === "source"))?.id ?? "";

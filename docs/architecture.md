@@ -53,8 +53,8 @@ current intact. The model omits thermal damage, leakage and real LED curves.
    conflicting drivers. Keep simulated time independent of display refresh.
 4. **Chips.** Separate pin names, package mapping and supply requirements
    from the implementation. Start with truth tables and gate subcircuits.
-   Allow for state machines, trusted TypeScript models and packaged
-   mixed-signal circuits later. Treat imported libraries as data. Keep
+   [State machines, local TypeScript models and passive networks](models.md)
+   extend the same packages. Treat imported libraries as data. Keep
    part numbers, pinouts, timing and logic families explicit.
 5. **Operation.** Route UI and agent edits through the same validated
    commands. Expose selection, measurements, diagnostics and simulation

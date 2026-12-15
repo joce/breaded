@@ -18,6 +18,7 @@ import { capture, Edge } from "./bus.js";
 import { programMemory } from "./memory-cli.js";
 import { computerTrace } from "./computer.js";
 import { checkLibrary } from "./library.js";
+import { checkPlaceable } from "./combinational.js";
 import { compareChips } from "./compare.js";
 
 const attempt = <A>(task: () => A) => Effect.try({
@@ -43,6 +44,18 @@ const run = Effect.gen(function* () {
   }
   const input = args[0] === "-" ? yield* attempt(() => readFileSync(0, "utf8")) : args[0];
   if (input === undefined) return evaluate(defaults);
+  if (mode === "--models") return yield* attempt(() => {
+    const library = checkLibrary(JSON.parse(input));
+    return library.chips.map(chip => {
+      checkPlaceable(chip);
+      const { id, model, pins } = chip;
+      return { id, kind: model.kind, version: "version" in model ? model.version : 1,
+        pins: pins.toSorted((a, b) => a.number - b.number),
+        ...(model.kind === "machine" && { initial: model.initial, clock: model.clock, reset: model.reset }),
+        ...(model.kind === "network" && { branches: model.branches.map(b => b.id) }),
+        ...(model.kind === "local" && { key: model.key, revision: model.revision }) };
+    });
+  });
   if (mode === "--memory") return yield* attempt(() => {
     const result = programMemory(JSON.parse(input), probes);
     return "data" in result ? Buffer.from(printFile(result)) : result;

@@ -3,6 +3,7 @@ import { advice } from "./advice.js";
 import { pinsOf, type Circuit, type Report } from "./circuit.js";
 import type { Point } from "./drawing.js";
 import { defaultMeter, measure, type Meter } from "./measure.js";
+import { expandNetworks } from "./network.js";
 
 export function format(value: number) {
   const size = Math.abs(value);
@@ -21,7 +22,7 @@ export function instruments<M>(
       .on("click", !open && !red ? change(defaultMeter(circuit, selected)) : set({ open: !open })).children("Multimeter") : null,
   );
   if (!open) return heading;
-  const ids = circuit.parts.filter(p => p.kind !== "ic").map(p => p.id);
+  const ids = expandNetworks(circuit).parts.filter(p => p.kind !== "ic").map(p => p.id);
   const options = [...new Set([...circuit.parts.flatMap(pinsOf), ...Object.keys(points)])];
   const npn = circuit.parts.some(p => p.id === branch && p.kind === "npn");
   const select = (name: string, key: "red" | "black" | "branch", items: string[]) => {

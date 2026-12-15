@@ -80,6 +80,8 @@
 .chip-grid { margin: 10px 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px 14px }
 .chip-grid > div { display: grid; grid-template-columns: 22px 1fr 23px; align-items: center }
 .chip-grid span:first-child { color: #b5cbc4 }
+.chip-grid > div:has(.pin-volts) { grid-template-columns: 22px 1fr }
+.pin-volts { grid-column: 2; color: #9ff0d2; font-weight: 650 }
 .chip-grid small { grid-column: 1/-1; padding: 2px 0 4px; color: #c2ded3 }
 .chip-grid .bit { text-align: center; border-radius: 4px; font-weight: 650; line-height: 22px; background: #31534b }
 .bit.bit-1 { background: #9ff1cb; color: #0e3529 }

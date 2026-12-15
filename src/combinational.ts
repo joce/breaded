@@ -7,6 +7,7 @@ export function checkPlaceable(chip: Chip): void {
   const { id, pins, model } = chip;
   const outside = pins.find(pin => pin.number > 60);
   if (outside) throw new Error(`${id} uses pin ${outside.number}. Use package pin numbers from 1 to 60.`);
+  if (model.kind === "network") return;
   if (pins.filter(pin => pin.role === "input").length > 10) {
     throw new Error(`${id} exceeds the limit of 10 input pins.`);
   }
@@ -42,7 +43,7 @@ function inputColumn(size: bigint, index: number) {
   return bits;
 }
 
-function outputColumns(model: Chip["model"], inputs: Pin[], outputs: Pin[], columns: bigint[]) {
+function outputColumns(model: Extract<Chip["model"], { kind: "table" | "gates" }>, inputs: Pin[], outputs: Pin[], columns: bigint[]) {
   if (model.kind === "table") {
     const result = outputs.map(() => 0n);
     for (const row of model.rows) {
@@ -76,6 +77,7 @@ export function compileChip(chip: Chip): {
   evaluate: (values: readonly Level[]) => readonly Level[];
 } {
   checkPlaceable(chip);
+  if (chip.model.kind !== "table" && chip.model.kind !== "gates") throw new Error("Compare two truth tables or gate circuits.");
   const pins = chip.pins.toSorted((a, b) => a.number - b.number);
   const inputs = pins.filter(pin => pin.role === "input");
   const outputs = pins.filter(pin => pin.role === "output");

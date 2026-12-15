@@ -1,0 +1,22 @@
+{
+  "kind": "board",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "boards": [
+      {"id": "B1", "at": {"x": 0, "y": 0}, "turn": 0, "split": false}
+    ],
+    "parts": [
+      {"part": {"id": "U1", "kind": "ic", "chip": {"id": "Count4", "name": "Two-bit counter", "pins": [{"number": 1, "name": "CLK", "role": "input"},{"number": 2, "name": "RESET", "role": "input"},{"number": 3, "name": "Q1", "role": "output"},{"number": 4, "name": "Q0", "role": "output"}], "model": {"kind": "machine", "version": 1, "clock": "CLK", "reset": "RESET", "initial": "00", "states": [{"bits": "00", "next": ["01"]},{"bits": "01", "next": ["10"]},{"bits": "10", "next": ["11"]},{"bits": "11", "next": ["00"]}]}}}, "a": "B1.e18", "b": "B1.f19"},
+      {"part": {"id": "U2", "kind": "ic", "chip": {"id": "Half", "name": "Half-voltage divider", "pins": [{"number": 1, "name": "IN", "role": "input"},{"number": 2, "name": "GND", "role": "ground"},{"number": 4, "name": "OUT", "role": "output"}], "model": {"kind": "network", "version": 1, "nodes": [], "branches": [{"kind": "resistor", "id": "R1", "a": "IN", "b": "OUT", "ohms": 1000},{"kind": "resistor", "id": "R2", "a": "OUT", "b": "GND", "ohms": 1000}]}}}, "a": "B1.e7", "b": "B1.f8"},
+      {"part": {"kind": "source", "id": "V1", "volts": 5, "pulse": {"low": 0, "period": 1e-7, "duty": 0.5}}, "a": "B1.a3", "b": "B1.a10"},
+      {"part": {"kind": "source", "id": "V2", "volts": 0, "pulse": {"low": 5, "period": 4e-7, "duty": 0.875}}, "a": "B1.a19", "b": "B1.a25"}
+    ],
+    "jumpers": [
+      {"id": "W1", "from": "B1.b3", "to": "B1.b7", "bends": [], "color": "red"},
+      {"id": "W2", "from": "B1.b8", "to": "B1.b10", "bends": [], "color": "black"},
+      {"id": "W3", "from": "B1.c10", "to": "B1.c25", "bends": [], "color": "black"},
+      {"id": "W4", "from": "B1.h7", "to": "B1.d18", "bends": [], "color": "green"}
+    ]
+  }
+}

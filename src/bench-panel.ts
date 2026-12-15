@@ -1,15 +1,13 @@
 import type { Html } from "effect/ui/html";
 import { baseHole, holePosition, occupiedHoles, type Color } from "./bench.js";
 import { guide, letters } from "./letters.js";
-import { Analyzer, pinout } from "./logic-panel.js";
+import { pinout } from "./logic-panel.js";
 import { partNumber } from "./packages.js";
 import { sides } from "./circuit.js";
 import { type Analysis, colors } from "./bench-canvas.js";
 import { format, instruments, troubleshooting } from "./multimeter.js";
-import { settings } from "./inspector.js";
+import { analyzers, settings } from "./inspector.js";
 import { Act, type Workbench } from "./workbench.js";
-import { Scope } from "./scope.js";
-import { Sweep, canSweep } from "./ac-panel.js";
 import { readBoard } from "./portable.js";
 import nand from "../examples/nand-board.breaded.json?raw";
 import timer from "../examples/timer-board.breaded.json?raw";
@@ -20,6 +18,7 @@ import memory from "../examples/memory-board.breaded.json?raw";
 import computer from "../examples/computer-board.breaded.json?raw";
 import lettersBoard from "../examples/letters-board.breaded.json?raw";
 import resonance from "../examples/ac-rlc-board.breaded.json?raw";
+import dividerClock from "../examples/clock-divider-board.breaded.json?raw";
 import { computerPanel } from "./computer-panel.js";
 import { clockPanel } from "./clock-panel.js";
 
@@ -31,6 +30,7 @@ const examples = [
   ["8-bit computer", computer],
   ["Spell TRY with segments", lettersBoard],
   ["RLC resonance", resonance],
+  ["Clock a custom counter", dividerClock],
 ] as const;
 
 type H = Html.H<Act>;
@@ -91,7 +91,7 @@ function meter(h: H, m: Workbench, { report, holes, pins }: Analysis, probing: s
     );
   }
   if (!part) return null;
-  if (part.kind === "ic") return pinout(h, part, report, occupiedHoles(m.bench.parts.find(p => p.part.id === part.id)!));
+  if (part.kind === "ic") return pinout(h, part, report, occupiedHoles(m.bench.parts.find(p => p.part.id === part.id)!), pins);
   const current = reading?.amps[part.id];
   const supply = part.kind === "source";
   return h.section.class("meter").children(
@@ -124,11 +124,7 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
     computerPanel(h, m, analysis),
     clockPanel(h, m, analysis.circuit, report),
     instruments(h, analysis.circuit, report, analysis.holes, m.meter, selected, meter => Act.Meter({ meter })),
-    analysis.circuit.parts.some(p => p.kind === "ic")
-      ? Analyzer(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) })
-      : analysis.circuit.parts.some(p => p.kind === "capacitor" || p.kind === "inductor" || p.kind === "diode" || p.kind === "npn" || (p.kind === "source" && p.generator))
-      ? Scope(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) }) : null,
-    canSweep(analysis.circuit) ? Sweep(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) }) : null,
+    analyzers(h, analysis.circuit, event => Act.Files({ open: event.open })),
     h.details.class("examples").children(h.summary.children("Example boards"),
       h.form.on("submit", ({ fields }) => {
         const item = examples[Number(fields.example)];
