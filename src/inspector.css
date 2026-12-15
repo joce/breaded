@@ -1,0 +1,51 @@
+.inspector {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.inspector > * + * { margin-top: 16px }
+.inspector select, .inspector input {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  color: inherit;
+  font: 550 14px "Segoe UI", system-ui, sans-serif;
+  padding: 8px 10px;
+  border: 1px solid #c4d1ca;
+  border-radius: 8px;
+  background: #fff;
+}
+.inspector select { cursor: pointer; background: #f6f8f6 }
+.inspector input { font: 15px var(--mono) }
+.inspector label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600 }
+.inspector button { min-height: 36px; font-size: 13px; padding: 7px 12px; white-space: nowrap }
+.inspector .primary:hover { background: var(--green); color: white }
+.inspector .edit-actions { margin-top: 10px; gap: 8px }
+.inspector .edit-actions button { flex: 1; border-color: var(--rule) }
+.inspector .remove { color: #a33d16 }
+.inspector .remove:hover { background: #fff2ed }
+.inspector .meter { margin-top: 18px; padding: 16px 18px; border-radius: 12px; font-size: 13px }
+.inspector output { font-size: 32px; letter-spacing: -1px; margin: 4px 0 8px }
+.inspector output small { font-size: 19px }
+.inspector .meter strong { font-size: 14px; flex-shrink: 0 }
+.inspector .meter > small { display: block; color: #bcdecf; font-size: 12px; margin-top: 7px }
+.inspector .net-pins { margin-top: 5px; font: 14px/1.5 var(--mono) }
+.inspector p { font-size: 13px; line-height: 1.45 }
+.inspector .wiring-note {
+  color: #79470d;
+  padding: 12px 14px;
+  background: #fff8e9;
+  border: 1px solid #f1deb8;
+  border-radius: 10px;
+}
+.inspector .wiring-note p { color: #635237 }
+.inspector .first-loop { border-top: 1px solid var(--rule); padding-top: 17px }
+.inspector ol { margin: 14px 0 0; padding-left: 18px; line-height: 1.5; color: #53605c }
+.inspector li { margin-bottom: 14px; padding-left: 6px }
+.inspector li::marker { font-weight: 650; color: var(--green) }
+.inspector .sketch-keys {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { Effect } from "effect";
 import { traceBoard } from "./board.js";
 import { edit, emptyCircuit, inspect } from "./circuit.js";
+import { checkDrawing, compileDrawing, nets } from "./drawing.js";
 import { defaults, evaluate, parseProject } from "./lesson.js";
 
 const attempt = <A>(task: () => A) => Effect.try({
@@ -11,18 +12,24 @@ const attempt = <A>(task: () => A) => Effect.try({
 
 const run = Effect.gen(function* () {
   const args = process.argv.slice(2);
-  const mode = args[0] === "--commands" || args[0] === "--trace" ? args.shift() : undefined;
+  const mode = args[0]?.startsWith("--") ? args.shift() : undefined;
   if (args.length > 1 || (mode && !args.length)) {
     return yield* Effect.fail(new Error("Expected one JSON argument or - for stdin."));
   }
   const input = args[0] === "-" ? yield* attempt(() => readFileSync(0, "utf8")) : args[0];
   if (input === undefined) return evaluate(defaults);
   if (mode === "--trace") return yield* attempt(() => traceBoard(JSON.parse(input)));
+  if (mode === "--schematic") return yield* attempt(() => {
+    const drawing = checkDrawing(JSON.parse(input));
+    const circuit = compileDrawing(drawing);
+    return { circuit, nets: nets(drawing), ...inspect(circuit) };
+  });
   if (mode === "--commands") {
     const commands: unknown = yield* attempt(() => JSON.parse(input));
     const circuit = yield* edit(emptyCircuit(), commands);
     return { circuit, ...inspect(circuit) };
   }
+  if (mode) return yield* Effect.fail(new Error("Unknown mode " + mode));
   return yield* attempt(() => evaluate(parseProject(input)));
 });
 

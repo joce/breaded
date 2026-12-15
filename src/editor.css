@@ -1,0 +1,77 @@
+.editor-link, .lesson-link {
+  display: inline-block; padding: 9px 13px; border-radius: 8px;
+  font-size: 14px; font-weight: 600; letter-spacing: 0;
+  background: #e7f4ed; color: #165c4c; white-space: nowrap;
+}
+.editor-link:hover, .lesson-link:hover { background: #d3eade }
+.editor-link { margin-left: 6px }
+.editor { --rail: 316px; --top: 68px; position: fixed; inset: 0; overflow: hidden }
+.editor header {
+  position: absolute; height: var(--top); min-height: 0; inset: 0 0 auto;
+  grid-template-columns: auto 1fr auto;
+}
+.editor-name { font-size: 16px; font-weight: 600; padding-left: 20px; border-left: 1px solid #dae0da }
+.editor-name small { color: #62726b; margin-left: 14px; font-weight: 400 }
+.editor .brand { padding: 0; font-size: 22px }
+.editor button[disabled] { color: #929d98; cursor: default; background: transparent }
+.edit-actions { display: flex; align-items: center; gap: 4px }
+.editor .inspector {
+  position: absolute; right: 0; width: var(--rail); top: var(--top); bottom: 0; overflow: auto;
+}
+#paper, .overlays { position: absolute; inset: 0 var(--rail) 0 0; width: calc(100% - var(--rail)); height: 100% }
+#paper { background: #eff3ef; touch-action: none; user-select: none; cursor: grab }
+#paper:focus { outline: none }
+#paper.routing, .terminal { cursor: crosshair }
+#paper.panning, #paper .component, .joint, .bend { cursor: grab }
+#paper:active { cursor: grabbing }
+#paper .wirepath { fill: none; stroke-linecap: round; stroke-linejoin: round; cursor: pointer }
+#paper .copper { stroke: #146c57; stroke-width: 3.5 }
+#paper .joint { fill: #146c57; stroke: #fff; stroke-width: 1.5 }
+#paper .terminal .contact, #paper .bend { stroke: #13705a; stroke-width: 2 }
+#paper .bend { stroke: #99500c; fill: #fff }
+#paper .active .copper, #paper .wirepath:hover .copper { stroke: #ce6911; stroke-width: 5 }
+#paper .joint.active, #paper .terminal.active .contact, #paper .terminal:hover .contact { fill: #ffb541; stroke: #9e4e13 }
+#paper .terminal:focus-visible, #paper .component:focus-visible { outline: 2px solid #e0812e }
+#paper .rubber { fill: none; stroke: #bd651c; stroke-width: 3; stroke-dasharray: 6 4; pointer-events: none }
+.overlays { pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: calc(var(--top) + 16px) 18px 18px }
+.toolstrip, .zoom, .paper-help {
+  background: #fffffff7; box-shadow: 0 3px 12px #1736270b; border: 1px solid #d5dfd8; border-radius: 12px;
+}
+.toolstrip, .zoom { pointer-events: auto; display: flex; padding: 5px; align-items: center }
+.toolstrip { align-self: center; gap: 3px }
+.toolstrip button { flex-direction: column; padding: 7px 10px; min-width: 64px; gap: 4px; font-size: 12px }
+.toolstrip button[aria-pressed=true] { background: #203e37; color: #fff }
+.blank-paper { text-align: center; max-width: 360px; align-self: center; padding: 15px }
+.blank-paper svg { margin: 6px; color: #197961 }
+.blank-paper h2 { font-size: 24px; letter-spacing: -0.75px }
+.blank-paper p { font-size: 15px; margin-top: 10px }
+.paper-footer { display: flex; align-items: end; gap: 12px; justify-content: space-between }
+.paper-help { padding: 12px 16px; font-size: 13px; line-height: 1.45; color: #38594e }
+.zoom { gap: 5px; font: 13px var(--mono) }
+.zoom button { padding: 6px 10px; font-family: "Segoe UI",system-ui,sans-serif; font-size: 16px }
+@media (max-width: 1130px) {
+  .shell .lesson { display: none }
+  .editor-name small { display: none }
+}
+@media (max-width: 940px) {
+  .editor { --rail: 274px }
+  .toolstrip button { min-width: 46px; padding: 6px }
+  .overlays { padding-inline: 8px }
+}
+@media (max-width: 780px) {
+  .editor { --rail: 0px; --top: 56px }
+  .editor .inspector { top: 69%; width: 100%; border-top: 1px solid #d5dfd8 }
+  .editor #paper, .overlays { height: 69% }
+  .toolstrip { flex-wrap: wrap; justify-content: center }
+  .editor header { grid-template-columns: auto 1fr; padding: 5px 10px }
+  .edit-actions { justify-content: end }
+  .editor-name, .paper-help, .editor .brand { display: none }
+  .edit-actions button { padding: 5px }
+  .paper-footer { justify-content: end }
+  .editor-link { padding: 6px; font-size: 12px }
+  .shell .brand { gap: 4px }
+}
+@media (max-width: 490px) {
+  .shell header { display: flex; flex-wrap: wrap; justify-content: space-between }
+  .shell nav { margin: auto; order: 3 }
+}

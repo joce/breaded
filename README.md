@@ -2,8 +2,8 @@
 
 A browser workbench for learning electronics. **First light** is a working
 experiment with one fixed circuit. Look at a breadboard, switch to the
-schematic and see how the same LED responds. Freeform wiring and custom
-chips are on the [roadmap](docs/product.md).
+schematic and see how the same LED responds. **Draw circuit** opens a
+blank schematic where you can wire your own circuit.
 
 ## Run locally
 
@@ -29,6 +29,29 @@ The browser saves one experiment automatically on this device and origin.
 a file or paste its contents. The application needs no backend or external
 assets. Keep the local server running to reload it. Offline installation
 and library storage are tracked in [#8](https://github.com/joce/breaded/issues/8).
+
+## Draw your own schematic
+
+Choose **Draw circuit** and click a tool, then the grid. Place a 5 V
+supply, a switch, a 330 Ω resistor and an LED. Click the positive supply
+pin, then the left switch pin. Repeat from the other side of the switch
+to the resistor, through the LED (anode first) and back to the negative
+supply pin. Select the LED and look for **9.09 mA**.
+
+Click the grid between pins to bend a wire. A crossing stays insulated.
+Finish on a wire to branch there. Choose **Junction** and click a crossing
+to join both wires explicitly. Select
+a wire to highlight the entire connection and drag its square bend handles.
+The **Inspect element** menu also lets you reach every part, wire and
+junction by keyboard. Drag the background to pan. **Fit** brings the
+whole circuit into view. **R** turns a part, **Esc** cancels routing,
+and **Ctrl+Z** or **Ctrl+Shift+Z** undoes or redoes an edit.
+
+The schematic saves locally, separately from First light. You can also
+pipe a drawing into `node dist/cli.js --schematic -` to inspect nets and
+measurements without a browser. The [drawing tests](test/drawing.test.js)
+show its JSON structure. Wires reference named pins or junctions, so
+moving a symbol keeps it connected.
 
 ## Build and verify
 
