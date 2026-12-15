@@ -1,16 +1,25 @@
 import type { Html } from "effect/ui/html";
-import type { Circuit, Device, Report } from "./circuit.js";
+import { resistance, type Circuit, type Device, type Report } from "./circuit.js";
 import { format, instruments, troubleshooting } from "./multimeter.js";
 import { Action, type Sketch } from "./sketch.js";
 import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
 import { readDrawing } from "./portable.js";
-import example from "../examples/rc.breaded.json?raw";
+import rc from "../examples/rc.breaded.json?raw";
+import led from "../examples/led.breaded.json?raw";
+import divider from "../examples/divider.breaded.json?raw";
+import rectifier from "../examples/rectifier.breaded.json?raw";
+import transistor from "../examples/switch.breaded.json?raw";
+import amplifier from "../examples/amplifier.breaded.json?raw";
 
-const rc = readDrawing(JSON.parse(example)).data;
+const examples = [
+  ["Charging capacitor", rc], ["Diode rectifier", rectifier], ["Transistor switch", transistor],
+  ["Transistor amplifier", amplifier], ["LED loop", led], ["Voltage divider", divider],
+] as const;
 
 type H = Html.H<Action>;
-const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Switch", capacitor: "Capacitor" };
+const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Switch", capacitor: "Capacitor",
+  diode: "Diode", npn: "NPN transistor" };
 
 export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
   if (part.kind === "switch") {
@@ -21,6 +30,34 @@ export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: 
   }
   const field = (name: string, label: string, value: number, bounds: { min?: string; max?: string } = {}) =>
     h.label.children(label, h.input.attrs({ name, type: "number", required: "", step: "any", value: String(value), ...bounds }));
+  if (part.kind === "diode" || part.kind === "npn") {
+    return h.div.class("signal").children(
+      h.p.children(part.kind === "npn" ? "a · collector, base · control, b · emitter" : "a · anode, b · cathode"),
+      h.details.children(
+        h.summary.children("Model parameters"),
+        h.form.key(JSON.stringify(part)).on("submit", ({ fields }) => {
+          const saturation = Number(fields.saturation), limit = Number(fields.limit) / 1000;
+          if (!(saturation > 0 && limit > 0)) return;
+          if (part.kind === "diode") {
+            const ideality = Number(fields.ideality);
+            if (ideality > 0) return configure({ ...part, saturation, limit, ideality });
+          } else {
+            const beta = Number(fields.beta), reverseBeta = Number(fields.reverseBeta);
+            if (beta > 0 && reverseBeta > 0) return configure({ ...part, saturation, limit, beta, reverseBeta });
+          }
+        }).children(
+          field("saturation", "Saturation current (A)", part.saturation, { min: "1e-30" }),
+          part.kind === "diode" ? field("ideality", "Ideality factor", part.ideality, { min: "0.01" })
+            : h.div.children(field("beta", "Forward gain", part.beta, { min: "0.001" }),
+              field("reverseBeta", "Reverse gain", part.reverseBeta, { min: "0.001" })),
+          field("limit", part.kind === "npn" ? "Collector limit (mA)" : "Current limit (mA)", part.limit * 1000, { min: "0.000001" }),
+          h.button.class("primary").attr("type", "submit").children("Apply model"),
+        ),
+      ),
+      h.button.class("wave").on("click", configure({ ...part, damaged: !part.damaged }))
+        .children(part.damaged ? "Repair" : "Simulate damage"),
+    );
+  }
   if (part.kind === "capacitor") {
     return h.form.class("signal").key(JSON.stringify(part)).on("submit", ({ fields }) => {
       const farads = Number(fields.capacitance) / 1e6, initial = Number(fields.initial);
@@ -46,6 +83,21 @@ export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: 
       h.button.class("primary").attr("type", "submit").children("Apply"),
     ),
   );
+  if (part.kind === "resistor") {
+    return h.div.children(setting,
+      h.details.class("tolerance").children(
+        h.summary.children("Tolerance" + (part.deviation ? " · " + Number((100 * part.deviation).toPrecision(6)) + "%" : "")),
+        h.form.key(JSON.stringify(part)).on("submit", ({ fields }) => {
+          const deviation = Number(fields.deviation) / 100;
+          return Math.abs(deviation) <= 0.5 ? configure({ ...part, deviation }) : undefined;
+        }).children(
+          field("deviation", "Deviation from nominal (%)", (part.deviation ?? 0) * 100, { min: "-50", max: "50" }),
+          h.button.class("primary").attr("type", "submit").children("Apply deviation"),
+        ),
+      ),
+      part.deviation ? h.p.children("Effective resistance · " + Number(resistance(part).toPrecision(8)) + " Ω") : null,
+    );
+  }
   if (part.kind !== "source") return setting;
   const pulse = part.pulse;
   if (!pulse) return h.div.children(setting,
@@ -57,7 +109,7 @@ export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: 
       return configure({ ...part, volts, pulse: { low, period, duty } });
     }
   }).children(
-    h.p.children("The DC meter uses the high level. To see pulses on the oscilloscope, wire a capacitor and resistor."),
+    h.p.children("The DC meter uses the high level. Add a capacitor, diode or NPN transistor to see the pulses on the scope."),
     field("high", "High voltage (V)", part.volts),
     field("low", "Low voltage (V)", pulse.low),
     field("period", "Period (ms)", Number((pulse.period * 1000).toPrecision(12)), { min: "0.000002" }),
@@ -94,10 +146,11 @@ function readings(h: H, m: Sketch, report: Report, part: Device | undefined, lin
     h.span.children(id + suffix + name), h.strong.children(voltage(id + suffix)),
   );
   return h.section.class("meter").children(
-    kind === "source" ? "Current out of " + id + ".a" : "Current through " + id + " · a → b",
+    kind === "source" ? "Current out of " + id + ".a" : kind === "npn" ? "Collector current · " + id : "Current through " + id + " · a → b",
     h.output.children(amps === undefined ? "—" : format(amps * (kind === "source" ? -1000 : 1000)), h.small.children(" mA")),
-    pin(".a", kind === "led" ? " · anode" : kind === "source" ? " · +" : ""),
-    pin(".b", kind === "led" ? " · cathode" : kind === "source" ? " · −" : ""),
+    pin(".a", kind === "led" || kind === "diode" ? " · anode" : kind === "source" ? " · +" : kind === "npn" ? " · C" : ""),
+    kind === "npn" ? pin(".base", "") : null,
+    pin(".b", kind === "led" || kind === "diode" ? " · cathode" : kind === "source" ? " · −" : kind === "npn" ? " · E" : ""),
     source ? h.small.children("Voltages relative to " + source.id + ".b") : null,
   );
 }
@@ -111,14 +164,20 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
   const empty = !drawing.symbols.length && !drawing.junctions.length;
   return h.aside.class("inspector").children(
     instruments(h, circuit, report, names, m.meter, m.selected, meter => Action.Meter({ meter })),
-    circuit.parts.some(p => p.kind === "capacitor")
+    circuit.parts.some(p => p.kind === "capacitor" || p.kind === "diode" || p.kind === "npn")
       ? Scope(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) })
-      : h.details.class("try-rc").children(
-        h.summary.children("Try a charging capacitor"),
-        h.p.children("Watch a capacitor charge and discharge on the oscilloscope." +
-          (empty ? "" : " This replaces your drawing. Undo restores it.")),
-        h.button.on("click", Action.Load({ drawing: rc })).children(empty ? "Load RC example" : "Replace with RC example"),
+      : null,
+    h.details.class("examples").children(h.summary.children("Example circuits"),
+      h.form.on("submit", ({ fields }) => {
+        const item = examples[Number(fields.example)];
+        if (item) return Action.Load({ drawing: readDrawing(JSON.parse(item[1])).data });
+      }).children(
+        h.select.attrs({ name: "example", "aria-label": "Example circuit" }).children(
+          ...examples.map(([name], index) => h.option.attr("value", String(index)).children(name))),
+        empty ? null : h.p.children("This replaces your drawing. Undo restores it."),
+        h.button.attr("type", "submit").children(empty ? "Load example" : "Replace with example"),
       ),
+    ),
     m.copy ? h.p.children("Independent schematic. Edits leave the breadboard unchanged.") : null,
     !m.saved || m.notice ? h.div.class("wiring-note").attr("role", "alert")
       .children(m.notice || (m.conflict ? "This drawing changed in another tab. Your edits here are unsaved. Reload to see the newer draft."
@@ -134,6 +193,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
     symbol?.origin ? h.div.class("origins").children(
       h.strong.children("Original holes"),
       h.p.children(selected + ".a → " + symbol.origin.a),
+      symbol.origin.base ? h.p.children(selected + ".base → " + symbol.origin.base) : null,
       h.p.children(selected + ".b → " + symbol.origin.b),
     ) : null,
     strip ? h.p.children("Original strip · " + strip) : null,

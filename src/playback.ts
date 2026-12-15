@@ -5,6 +5,7 @@ import { simulate } from "./transient.js";
 
 const sample = Schema.Struct({
   tick: Schema.Int, time: Schema.Finite, volts: Schema.Record(Schema.String, Schema.Finite),
+  overloads: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 const change = Schema.Struct({ tick: Schema.Int, id: Schema.String, closed: Schema.Boolean });
 export const Screen = Schema.Struct({
@@ -50,7 +51,10 @@ export function playback(circuit: Circuit, m: Screen, action: Control): Screen {
   const tick = m.samples.at(-1)?.tick ?? 0;
   switch (action._tag) {
     case "Open": return advance(circuit, {
-      ...idle, open: true, trace: circuit.parts.find(p => p.kind === "capacitor")?.id ?? "",
+      ...idle, open: true, dt: circuit.parts.some(p => p.kind === "source" && p.pulse && p.pulse.period <= 0.01) ? 0.00001 : idle.dt,
+      trace: (circuit.parts.find(p => p.kind === "capacitor") ??
+        circuit.parts.find(p => p.kind === "npn") ?? circuit.parts.find(p => p.kind === "resistor") ??
+        circuit.parts.find(p => p.kind !== "source"))?.id ?? "",
     }, 0);
     case "Close": return idle;
     case "Reset": case "Timebase": return advance(circuit, {

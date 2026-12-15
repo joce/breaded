@@ -1,11 +1,13 @@
 import { netlist, type Circuit } from "./circuit.js";
-import { prepare, validateParts, type Part } from "./dc.js";
+import { overloads, prepare, validateParts, type Part } from "./dc.js";
+import { solveNonlinear } from "./nonlinear.js";
 
 export type Sample = {
   readonly tick: number;
   readonly time: number;
   /** Voltage from a to b, keyed by component ID. */
   readonly volts: Readonly<Record<string, number>>;
+  readonly overloads?: readonly string[];
 };
 
 function waveform(source: Part & { kind: "source" }, dt: number) {
@@ -34,10 +36,10 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
   }
   if (circuit.parts.length > 32) throw new Error("Transient mode supports up to 32 parts.");
   const parts = netlist(circuit);
-  const { source, led } = validateParts(parts);
-  if (led) throw new Error(`Transient mode does not support LEDs. Remove ${led.id}.`);
+  const { source, led, nonlinear } = validateParts(parts);
+  if (led && !nonlinear) throw new Error(`RC mode does not support LEDs. Remove ${led.id}.`);
   const capacitors = parts.filter(p => p.kind === "capacitor");
-  if (!capacitors.length) throw new Error("Add a capacitor for transient mode.");
+  if (!capacitors.length && !nonlinear) throw new Error("Add a capacitor for transient mode.");
   for (const part of parts) {
     if (part.kind === "resistor" && (part.ohms < 1 || part.ohms > 1e9)) {
       throw new Error(`${part.id} needs a resistance from 1 Ω to 1 GΩ.`);
@@ -53,6 +55,7 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
     throw new Error("Previous sample does not match the time step or circuit. Reset the trace.");
   }
 
+  if (nonlinear) return semiconductorTrace(parts, dt, steps, previous);
   const supply = waveform(source, dt);
   const conducting = parts.filter(p => p.kind !== "capacitor" && (p.kind !== "switch" || p.closed));
   const branches = [...conducting, ...capacitors];
@@ -92,6 +95,37 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
       level = next;
     }
     samples.push({ tick, time: tick * dt, volts });
+  }
+  return samples;
+}
+
+/** A pulse edge first advances the stored charge under the old drive, then
+ * re-solves at unchanged capacitor voltages with the new source levels. */
+function semiconductorTrace(parts: readonly Part[], dt: number, steps: number, previous?: Sample) {
+  const sources = parts.filter(p => p.kind === "source").map(p => ({ id: p.id, level: waveform(p, dt) }));
+  const caps = parts.filter(p => p.kind === "capacitor");
+  function read(tick: number, step: number, state?: Sample["volts"]) {
+    const drive = new Map(sources.map(s => [s.id, s.level(tick)]));
+    const driven = parts.map(p => p.kind === "source" ? { ...p, volts: drive.get(p.id)! } : p);
+    const result = solveNonlinear(driven, { dt: step, ...(state ? { previous: state } : {}) });
+    const { volts } = result;
+    const warnings = overloads(parts, result).map(issue => issue.part);
+    const values = Object.fromEntries(parts.map(p => {
+      const value = volts[p.a]! - volts[p.b]!;
+      if (!Number.isFinite(value)) throw new Error("No voltage across " + p.id + ". Check its return path.");
+      return [p.id, value];
+    }));
+    if (!step) for (const p of caps) values[p.id] = state ? state[p.id]! : p.initial;
+    return { volts: values, ...(warnings.length ? { overloads: warnings } : {}) };
+  }
+  let tick = previous?.tick ?? 0;
+  let point = read(tick, 0, previous?.volts);
+  const samples: Sample[] = previous ? [] : [{ tick, time: tick * dt, ...point }];
+  for (let i = 0; i < steps; i++) {
+    if (caps.length) point = read(tick, dt, point.volts);
+    tick++;
+    if (sources.some(s => s.level(tick - 1) !== s.level(tick))) point = read(tick, 0, point.volts);
+    samples.push({ tick, time: tick * dt, ...point });
   }
   return samples;
 }

@@ -66,9 +66,19 @@ function stripes(ohms: number) {
   return [colors[Number(digits[0])]!, colors[Number(digits[1])]!, multiplier, gold];
 }
 
-function housing<M>(h: Html.H<M>, part: Device, lit: boolean) {
+function housing<M>(h: Html.H<M>, part: Exclude<Device, { kind: "npn" }>, lit: boolean) {
   const { box, dot, line } = shapes(h);
   switch (part.kind) {
+    case "diode":
+      // Axial glass body. The dark band always follows the cathode (b).
+      return h.g.children(
+        box(-18, -7, 36, 14, part.damaged ? "#957964" : "#e3782a", 4).attr("stroke", "#803418"),
+        box(-15, -6.5, 29, 13, part.damaged ? "#674234" : "#b94616", 2),
+        box(-12, -6.5, 17, 13, part.damaged ? "#574036" : "#ee7424", 1),
+        box(8, -7, 5.5, 14, "#1a2023"),
+        box(-16, -5, 32, 2.5, "#ffffff69", 1.25),
+        box(-16, 3, 32, 3, "#35180e40", 1.5),
+      );
     case "resistor": {
       const id = "bench-resistor-" + part.id;
       return h.g.children(
@@ -141,19 +151,38 @@ function housing<M>(h: Html.H<M>, part: Device, lit: boolean) {
 
 /** Local x runs from pin a to pin b. The caller rotates the body and keeps labels upright. */
 export function componentBody<M>(
-  h: Html.H<M>, part: Device, length: number, lit: boolean, selected: boolean,
+  h: Html.H<M>, part: Device, length: number, angle: number, lit: boolean, selected: boolean,
 ) {
   const { box, dot, line } = shapes(h);
-  const half = length / 2;
-  const wire = "M" + -half + " 0H" + half;
-  const width = { resistor: 64, capacitor: 32, led: 28, source: 46, switch: 32 }[part.kind];
-  const scale = Math.min(1, Math.max(part.kind === "capacitor" ? 14 : 20, length - 8) / width);
-  const height = { resistor: 20, capacitor: 20, led: 28, source: 26, switch: 22 }[part.kind];
-  return h.g.attr("stroke", "none").children(
+  const leads = (wire: string, pins: number[]) => [
     line(wire, "#1d302f33", 6).attr("transform", "translate(0 2)"),
     line(wire, "#646e73", 5),
     line(wire, "#d6dedf", 2.5).attr("transform", "translate(0 -.5)"),
-    ...[-half, half].map(x => dot(x, 3, "#dce2e1").attr("stroke", "#545e61")),
+    ...pins.map(x => dot(x, 3, "#dce2e1").attr("stroke", "#545e61")),
+  ];
+  if (part.kind === "npn") {
+    // Flat face toward the three exposed leads. Keep the pin letters upright.
+    const outline = "M-17 -4V-6C-17 -12 -10 -16 0 -16S17 -12 17 -6V-4Z";
+    return h.g.attr("stroke", "none").children(
+      ...leads("M-20 0L-10 -7M0 0V-7M20 0L10 -7", [-20, 0, 20]),
+      selected ? box(-24, -19, 48, 26, "none", 6)
+        .attrs({ stroke: accent, "stroke-width": "2", "pointer-events": "none" }) : null,
+      h.path.attrs({ d: outline, fill: "#13191c", transform: "translate(0 1.5)" }),
+      h.path.attrs({ d: outline, fill: part.damaged ? "#643b34" : "#333c42", stroke: "#161a1e" }),
+      line("M-15 -8Q-12 -14 0 -14", "#ffffff36", 1.2),
+      ...["C", "B", "E"].map((pin, i) => h.svgText.attrs({
+        transform: "translate(" + (i - 1) * 10 + " -9) rotate(" + -angle + ")", y: "3.2",
+        "text-anchor": "middle", "font-size": "9.5", "font-family": "var(--mono)", "font-weight": "700", fill: "#fff",
+      }).children(pin)),
+    );
+  }
+  const half = length / 2;
+  const width = { resistor: 64, capacitor: 32, diode: 36, led: 28, source: 46, switch: 32 }[part.kind];
+  const minWidth = part.kind === "capacitor" || part.kind === "diode" ? 14 : 20;
+  const scale = Math.min(1, Math.max(minWidth, length - 8) / width);
+  const height = { resistor: 20, capacitor: 20, diode: 14, led: 28, source: 26, switch: 22 }[part.kind];
+  return h.g.attr("stroke", "none").children(
+    ...leads("M" + -half + " 0H" + half, [-half, half]),
     selected ? box(-(width * scale / 2 + 3), -height / 2 - 3, width * scale + 6, height + 6, "none", 6)
       .attrs({ stroke: accent, "stroke-width": "2", "pointer-events": "none" }) : null,
     h.g.attr("transform", "scale(" + scale + " " + (part.kind === "led" ? scale : 1) + ")").children(

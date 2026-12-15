@@ -1,0 +1,18 @@
+{
+  "kind": "schematic",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "symbols": [
+      {"part": {"kind": "source", "id": "V1", "volts": 5, "pulse": {"low": -5, "period": 0.01, "duty": 0.5}}, "at": {"x": 120, "y": 340}, "turn": 1},
+      {"part": {"kind": "diode", "id": "D1", "saturation": 1e-12, "ideality": 1.5, "limit": 0.02}, "at": {"x": 320, "y": 200}, "turn": 0},
+      {"part": {"kind": "resistor", "id": "R1", "ohms": 1000}, "at": {"x": 520, "y": 340}, "turn": 1}
+    ],
+    "junctions": [],
+    "wires": [
+      {"id": "W1", "from": "V1.a", "to": "D1.a", "bends": [{"x": 120, "y": 200}]},
+      {"id": "W2", "from": "D1.b", "to": "R1.a", "bends": [{"x": 520, "y": 200}]},
+      {"id": "W3", "from": "R1.b", "to": "V1.b", "bends": [{"x": 520, "y": 480},{"x": 120, "y": 480}]}
+    ]
+  }
+}

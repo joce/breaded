@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { advice } from "./advice.js";
-import type { Circuit, Report } from "./circuit.js";
+import { pinsOf, type Circuit, type Report } from "./circuit.js";
 import type { Point } from "./drawing.js";
 import { defaultMeter, measure, type Meter } from "./measure.js";
 
@@ -22,7 +22,8 @@ export function instruments<M>(
   );
   if (!open) return heading;
   const ids = circuit.parts.map(p => p.id);
-  const options = [...new Set([...ids.flatMap(id => [id + ".a", id + ".b"]), ...Object.keys(points)])];
+  const options = [...new Set([...circuit.parts.flatMap(pinsOf), ...Object.keys(points)])];
+  const npn = circuit.parts.some(p => p.id === branch && p.kind === "npn");
   const select = (name: string, key: "red" | "black" | "branch", items: string[]) => {
     const id = meter[key];
     const option = (value: string, text: string) => h.option.attr("value", value).children(text);
@@ -50,7 +51,9 @@ export function instruments<M>(
       h.small.children(picking ? "Pick " + picking + " on the canvas. Esc cancels." : "Click a lead to place it on the canvas."),
       h.div.class("branch").attr("aria-live", "polite").children(
         h.div.class("row").children(h.span.children("Branch"), select("Branch", "branch", ids)),
-        h.div.class("row").children(h.span.children("a → b"), h.strong.children(scaled(amps, "A"))),
+        h.div.class("row").children(h.span.children(npn ? "Collector" : "a → b"), h.strong.children(scaled(amps, "A"))),
+        npn ? h.div.class("row").children(h.span.children("Base"),
+          h.strong.children(scaled(report.measurements?.amps[branch + ".base"] ?? null, "A"))) : null,
         h.div.class("row").children(h.span.children(watts === null ? "Power" : watts < 0 ? "Delivered" : "Absorbed"),
           h.strong.children(scaled(watts, "W"))),
         volts === null || amps === null || watts === null

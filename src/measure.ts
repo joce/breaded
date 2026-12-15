@@ -39,6 +39,10 @@ export function measure(
   const volts = difference(red, black);
   const amps = reading && Object.hasOwn(reading.amps, branch) ? reading.amps[branch] ?? null : null;
   const drop = difference(branch + ".a", branch + ".b");
-  const watts = drop === null || amps === null || !Number.isFinite(drop * amps) ? null : drop * amps || 0;
+  const npn = circuit.parts.some(p => p.id === branch && p.kind === "npn");
+  const base = npn ? difference(branch + ".base", branch + ".b") : 0;
+  const bias = npn ? reading?.amps[branch + ".base"] : 0;
+  const power = drop === null || amps === null || base === null || bias === undefined ? NaN : drop * amps + base * bias;
+  const watts = Number.isFinite(power) ? power || 0 : null;
   return { red, black, branch, volts, amps, watts };
 }

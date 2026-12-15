@@ -10,9 +10,12 @@ editor. Import the LED loop and voltage divider, predict their readings,
 then swap the leads or open a switch. The command line accepts the same files.
 
 To [watch a capacitor charge](docs/rc.md), open **Draw circuit** and
-expand **Try a charging capacitor**. Load the example, open the oscilloscope
+expand **Example circuits**. Load **Charging capacitor**, open the oscilloscope
 and run one sweep. Change the resistance and predict where the curve will
 be at 100 ms.
+
+Use the [semiconductor exercises](docs/semiconductors.md) to compare a
+rectifier, a transistor switch and an amplifier with their ngspice results.
 
 ## Run locally
 

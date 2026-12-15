@@ -6,8 +6,8 @@ changes from 5 V to 0 V?
 
 ## Run the experiment
 
-1. In **Draw circuit**, expand **Try a charging capacitor**. Load the
-   example. If you already have a drawing, this replaces it. **Undo**
+1. In **Draw circuit**, expand **Example circuits**. Load **Charging
+   capacitor**. If you already have a drawing, this replaces it. **Undo**
    restores it until you reload the page. **Files** can save a backup.
    You can also import [the example](../examples/rc.breaded.json) directly.
 2. Choose **Open oscilloscope**. The orange trace shows the supply V1.
