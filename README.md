@@ -25,6 +25,10 @@ Try the [555 timer](docs/timer.md) to turn a capacitor into a clock.
 Change a resistor to stretch the high part of a pulse, then compare a
 bouncing button with a debounced single step.
 
+Load [Count to nine](docs/count.md) from **Example boards** or **Example
+circuits**. Send pulses through a counter and decoder, then follow the
+individual wires to a seven-segment display.
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run

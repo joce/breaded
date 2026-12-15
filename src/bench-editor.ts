@@ -10,6 +10,7 @@ import { fromBoard } from "./convert.js";
 import { paperSize } from "./editor.js";
 import { browserStorage, keys, writeDraft } from "./storage.js";
 import { paletteIcon } from "./symbols.js";
+import { chipTools } from "./chip-tools.js";
 import { Act, type Tool, Workbench, initialBench, updateBench } from "./workbench.js";
 
 const copyUrl = "?editor=schematic&copy=board";
@@ -88,6 +89,7 @@ function toolbar(h: H, m: Workbench) {
         label,
       );
     }),
+    chipTools(h, m.tool === "ic" ? m.custom : null, chip => Act.PlaceChip({ chip }), m.bench.boards.length > 0),
   );
 }
 
@@ -113,7 +115,7 @@ export const BenchEditor = Html.component({
     const text = draftText(boardFile(next.bench, next.requires));
     if (!text) return { ...$.model, drag: null, notice: tooLarge };
     const save = $.set(next).run(Save.make({ text, stored: next.stored }));
-    return act._tag === "AddBoard" || $.model.bench.boards.length !== next.bench.boards.length
+    return act._tag === "AddBoard" || act._tag === "Load" || $.model.bench.boards.length !== next.bench.boards.length
       ? save.run(Measure.make({ delta: 0 })) : save;
   },
   view: (h, m) => {

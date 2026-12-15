@@ -8,6 +8,7 @@ import { inspector } from "./inspector.js";
 import { paper } from "./paper.js";
 import { Action, Sketch, start, updateSketch, type Tool } from "./sketch.js";
 import { paletteIcon } from "./symbols.js";
+import { chipTools } from "./chip-tools.js";
 
 const storageKey = (copy: boolean) => copy ? keys.copy : keys.schematic;
 
@@ -79,6 +80,7 @@ function toolbar(h: H, m: Sketch) {
         .on("click", name === "NE555" ? Action.PlaceChip({ chip: name }) : Action.Tool({ tool }))
         .children(paletteIcon(h, tool), name);
     }),
+    chipTools(h, m.tool === "ic" ? m.custom : null, chip => Action.PlaceChip({ chip })),
   );
 }
 

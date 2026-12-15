@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
 import type { Device } from "./circuit.js";
-import { type IC, packagePins, partNumber } from "./packages.js";
+import { type IC, isDisplay, packagePins, partNumber } from "./packages.js";
+import { sevenSegment } from "./segment-art.js";
 
 const accent = "#12725b";
 const red = "#d94740";
@@ -154,13 +155,16 @@ function housing<M>(h: Html.H<M>, part: Exclude<Device, { kind: "npn" | "ic" }>,
 export function dipBody<M>(
   h: Html.H<M>, part: IC, angle: number, selected: boolean, linked: (index: number) => boolean,
   hover: (index: number) => (event: Html.PointerPayload) => M | undefined,
+  segments = "",
 ) {
   const { box, dot, line } = shapes(h);
   const pins = packagePins(part);
   const half = 10 * (pins.length / 2 - 1); // Outermost pin center
   const edge = half + 9;
   const id = part.id.length > 5 ? part.id.slice(0, 4) + "…" : part.id;
-  const ink = { input: "#e7ece8", output: "#a6e9c8", analog: "#ffe0a3", power: "#ffae98", ground: "#a4d3ff", nc: "#9aadae" };
+  const display = isDisplay(part.chip);
+  const ink = { input: "#e7ece8", output: "#a6e9c8", analog: "#ffe0a3", power: "#ffae98", ground: "#a4d3ff",
+    nc: "#9aadae", segment: "#d9dfe1", common: part.chip === "SEG7-CA" ? "#ffae98" : "#a4d3ff" };
   const max = Math.floor((edge * 2 - 23) / 7.5);
   const full = id + " " + partNumber(part);
   const tag = full.length <= max ? full : max <= id.length + 2 ? id : full.slice(0, max - 1) + "…";
@@ -174,8 +178,14 @@ export function dipBody<M>(
     line(`M${4 - edge} -20H${edge - 4}`, "#646c70", 1.3),
     // Moulded notch and the dimple beside pin 1.
     h.path.attrs({ d: `M${-edge} -6a6 6 0 0 1 0 12`, fill: "#0f1519", stroke: "#565f64" }),
-    dot(4 - half, 2.8, "#ffda85").attr("cy", "4"),
-    h.svgText.attrs({
+    dot(4 - half, 2.8, "#ffda85").attr("cy", display ? "13" : "4"),
+    display ? h.g.children(
+      h.g.attr("transform", "scale(.44)").children(sevenSegment(h, segments)),
+      h.svgText.attrs({ transform: `translate(-29 0) rotate(${-angle})`, y: "4", "font-size": "11", fill: "#fff9e9" })
+        .children(id.length > 3 ? id.slice(0, 2) + "…" : id),
+      h.svgText.attrs({ transform: `translate(29 0) rotate(${-angle})`, y: "4", "font-size": "11", fill: ink.common })
+        .children(part.chip === "SEG7-CA" ? "CA" : "CC"),
+    ) : h.svgText.attrs({
       transform: angle > 90 || angle < 0 ? "rotate(180)" : "rotate(0)",
       y: "4", "font-size": "12.5", fill: "#fff9e9",
     }).children(tag),
@@ -187,15 +197,19 @@ export function dipBody<M>(
         transform: `translate(${x} 0)`, "aria-label": `${part.id}.${number} · ${name}`,
       }).on("pointerenter", hover(i)).on("pointerleave", hover(-1)).children(
         h.g.attr("transform", `scale(1 ${side})`).children(
-          box(-9, 8, 18, 30, "transparent"),
-          box(-3, 22, 6, 11, "#414d50", 2),
-          box(-4, 22, 8, 7, "#7d898d", 1),
-          box(-3, 23, 6, 4, bright ? "#8bffbf" : "#e7eff1", 1),
-          box(-2, 28, 4, 4, bright ? "#8bffbf" : "#bec9ce", 1),
+          box(-9, display ? 20 : 8, 18, display ? 18 : 30, "transparent"),
+          // Put the numbers on the tabs to leave the entire lens visible.
+          display ? box(-8, 22, 16, 15, bright ? "#8bffbf" : ink[role], 2).attr("stroke", "#414d50")
+            : h.g.children(
+              box(-3, 22, 6, 11, "#414d50", 2),
+              box(-4, 22, 8, 7, "#7d898d", 1),
+              box(-3, 23, 6, 4, bright ? "#8bffbf" : "#e7eff1", 1),
+              box(-2, 28, 4, 4, bright ? "#8bffbf" : "#bec9ce", 1),
+            ),
         ),
         h.svgText.attrs({
-          transform: `translate(0 ${14 * side}) rotate(${-angle})`, y: "3.5", "font-size": "10.5",
-          fill: bright ? "#ffda85" : ink[role],
+          transform: `translate(0 ${(display ? 29.5 : 14) * side}) rotate(${-angle})`, y: "3.5", "font-size": "10.5",
+          fill: display ? "#1f2b30" : bright ? "#ffda85" : ink[role],
         }).children(String(number)),
       );
     }),

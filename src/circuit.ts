@@ -23,7 +23,8 @@ export const Definition = Chip.check(Schema.makeFilter(chip => {
   catch (error) { return error instanceof Error ? error.message : "Invalid IC."; }
   return undefined;
 }));
-export const ChipChoice = Schema.Union([Schema.Literals(["74LS00", "NE555"]), Definition]);
+export const BuiltIn = Schema.Literals(["74LS00", "NE555", "BCD10", "BCD-CC", "BCD-CA", "SEG7-CC", "SEG7-CA"]);
+export const ChipChoice = Schema.Union([BuiltIn, Definition]);
 export const Device = Schema.Union([
   Schema.Struct({ id: Id, kind: Schema.Literal("ic"), chip: ChipChoice }),
   Schema.Struct({ ...junction, kind: Schema.Literal("diode"), ideality: Positive }),

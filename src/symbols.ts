@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
 import type { Device } from "./circuit.js";
-import { packagePins, partNumber, pinOffset, type IC } from "./packages.js";
+import { isDisplay, packagePins, partNumber, pinOffset, symbolExtent, type IC } from "./packages.js";
+import { sevenSegment } from "./segment-art.js";
 
 const accent = "#12725b";
 const ink = "#243b38";
@@ -73,9 +74,10 @@ function artwork<M>(h: Html.H<M>, part: Device, lit: boolean, turn: number) {
   }
 }
 
-function chipGlyph<M>(h: Html.H<M>, part: IC, turn: number, selected: boolean) {
-  const pins = packagePins(part), half = pins.length * 10;
+function chipGlyph<M>(h: Html.H<M>, part: IC, turn: number, selected: boolean, segments: string) {
+  const pins = packagePins(part), half = symbolExtent(part);
   const title = part.id + " · " + partNumber(part);
+  const display = isDisplay(part.chip);
   const label = (x: number, y: number, value: string, size: number, fill: string) => h.svgText.attrs({
     x: String(x), y: String(y + 5), fill, "font-size": String(size), "text-anchor": "middle",
     "font-family": "var(--mono)", "font-weight": "600", transform: turn === 2 ? "rotate(180 " + x + " " + y + ")" : "",
@@ -84,12 +86,14 @@ function chipGlyph<M>(h: Html.H<M>, part: IC, turn: number, selected: boolean) {
     h.rect.attrs({ x: "-70", y: String(-half), width: "140", height: String(half * 2), rx: "8",
       stroke: selected ? accent : ink, fill: selected ? "#dbf3e9" : "#fcfdfb", "stroke-width": "2.5" }),
     label(0, -half - 18, title.length > 16 ? title.slice(0, 15) + "…" : title, 15, ink),
+    display ? h.g.attr("transform", `rotate(${-turn * 90}) scale(${turn % 2 ? 0.7 : 1})`)
+      .children(sevenSegment(h, segments)) : null,
     ...pins.map(({ number, name, role }) => {
       const { x, y } = pinOffset(part, number), dir = Math.sign(x);
       return h.g.children(
         h.path.attrs({ d: "M" + x + " " + y + "H" + dir * 70, stroke: ink, "stroke-width": "2.5" }),
         label(dir * 84, y - 12, String(number), 12, "#46695d"),
-        label(dir * 38, y, name.length > 7 ? name.slice(0, 6) + "…" : name, name.length > 5 ? 12 : 15,
+        label(dir * (display ? 52 : 38), y, name.length > 7 ? name.slice(0, 6) + "…" : name, name.length > 5 ? 12 : 15,
           role === "output" ? "#a14514" : role === "power" ? "#b72d39" : role === "nc" ? "#788782" : ink),
       );
     }),
@@ -98,9 +102,9 @@ function chipGlyph<M>(h: Html.H<M>, part: IC, turn: number, selected: boolean) {
 
 /** Center at the origin. The caller places terminal targets over the leads. */
 export function symbolGlyph<M>(
-  h: Html.H<M>, part: Device, turn: number, lit: boolean, selected: boolean,
+  h: Html.H<M>, part: Device, turn: number, lit: boolean, selected: boolean, segments = "",
 ) {
-  if (part.kind === "ic") return chipGlyph(h, part, turn, selected);
+  if (part.kind === "ic") return chipGlyph(h, part, turn, selected, segments);
   const vertical = turn % 2 !== 0;
   // Keep both labels upright. On a vertical capacitor they straddle the plates.
   const { offset, nameY, valueY, maxChars } = !vertical
@@ -118,9 +122,10 @@ export function symbolGlyph<M>(
     }).children(visible);
   };
   const value = valueLabel(part, vertical);
+  const compact = part.kind === "resistor" && !vertical && part.id.length + value.length <= maxChars - 1;
   return h.g.children(
     h.rect.attrs({
-      x: "-49", y: "-47", width: "98", height: "94", rx: "10",
+      x: "-49", y: compact ? "-32" : "-47", width: "98", height: compact ? "50" : "94", rx: "10",
       fill: selected ? "#dbf3e9cc" : "transparent",
       stroke: selected ? accent : "none", "stroke-width": "1.5",
     }),
@@ -129,8 +134,8 @@ export function symbolGlyph<M>(
       stroke: selected ? accent : ink, "stroke-width": "3",
       "stroke-linecap": "round", "stroke-linejoin": "round",
     }).children(artwork(h, part, lit, turn)),
-    label(part.id, nameY, selected ? accent : ink),
-    label(vertical ? value.replace(" ", "") : value, valueY, "#425e57"),
+    label(compact ? part.id + " " + value : part.id, compact ? "-17" : nameY, selected ? accent : ink),
+    compact ? null : label(vertical ? value.replace(" ", "") : value, valueY, "#425e57"),
   );
 }
 

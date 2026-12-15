@@ -5,7 +5,7 @@ import { Action, type Sketch } from "./sketch.js";
 import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
 import { Analyzer, pinout } from "./logic-panel.js";
-import { partNumber } from "./packages.js";
+import { isDisplay, isDecoder, partNumber } from "./packages.js";
 import { readDrawing } from "./portable.js";
 import rc from "../examples/rc.breaded.json?raw";
 import led from "../examples/led.breaded.json?raw";
@@ -16,11 +16,13 @@ import amplifier from "../examples/amplifier.breaded.json?raw";
 import nand from "../examples/nand.breaded.json?raw";
 import xor from "../examples/xor-comparison.breaded.json?raw";
 import timer from "../examples/timer.breaded.json?raw";
+import count from "../examples/count.breaded.json?raw";
 
 const examples = [
   ["Charging capacitor", rc], ["Diode rectifier", rectifier], ["Transistor switch", transistor],
   ["Transistor amplifier", amplifier], ["74LS00 NAND indicator", nand], ["Compare two XOR chips", xor],
   ["LED loop", led], ["Voltage divider", divider], ["555 clock & single step", timer],
+  ["Count to nine", count],
 ] as const;
 
 type H = Html.H<Action>;
@@ -28,6 +30,21 @@ const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Sw
   diode: "Diode", npn: "NPN transistor", ic: "74LS00" };
 
 export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
+  if (part.kind === "ic" && part.chip === "BCD10") return h.div.class("chip-info").children(
+    h.strong.children("Decade counter · 0 to 9"),
+    h.p.children("Power pin 10 with 5 V and ground pin 5. Tie EN high and RESET low. Each rising edge at CLK adds one."),
+    h.p.children("Q0, Q1, Q2 and Q3 represent 1, 2, 4 and 8. CARRY goes high on 9 → 0. A high RESET clears the count."),
+  );
+  if (part.kind === "ic" && isDecoder(part.chip)) return h.div.class("chip-info").children(
+    h.strong.children("Binary-coded decimal decoder"),
+    h.p.children("Power pin 16 with 5 V and ground pin 8. Wire Q0–Q3 to D0–D3. Match a–g to the display through seven separate 330 Ω resistors."),
+    h.p.children(part.chip === "BCD-CC" ? "High lights a common-cathode segment." : "Low lights a common-anode segment."),
+  );
+  if (part.kind === "ic" && isDisplay(part.chip)) return h.div.class("chip-info").children(
+    h.strong.children(part.chip === "SEG7-CC" ? "Common cathode · connect pin 3 or 8 to ground" : "Common anode · connect pin 3 or 8 to 5 V"),
+    h.p.children("Use one 330 Ω series resistor per segment, including the optional decimal point. Both COM pins are joined internally."),
+    h.p.children("The pinout shows the signals before the resistors. Probe the pins for actual voltages."),
+  );
   if (part.kind === "ic" && part.chip === "NE555") return h.div.class("chip-info").children(
     h.strong.children("555 timer · free-running clock"),
     h.p.children("Ground pin 1. Wire pins 8 and 4 to 5 V. Pin 3 is the clock output."),

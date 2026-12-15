@@ -8,6 +8,14 @@ import { format, instruments, troubleshooting } from "./multimeter.js";
 import { settings } from "./inspector.js";
 import { Act, type Workbench } from "./workbench.js";
 import { Scope } from "./scope.js";
+import { readBoard } from "./portable.js";
+import nand from "../examples/nand-board.breaded.json?raw";
+import timer from "../examples/timer-board.breaded.json?raw";
+import count from "../examples/count-board.breaded.json?raw";
+
+const examples = [
+  ["Count to nine", count], ["555 clock & single step", timer], ["74LS00 NAND indicator", nand],
+] as const;
 
 type H = Html.H<Act>;
 const names = { led: "LED", resistor: "Resistor", source: "Supply", switch: "Switch", capacitor: "Capacitor",
@@ -97,6 +105,17 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
       ? Analyzer(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) })
       : analysis.circuit.parts.some(p => p.kind === "capacitor" || p.kind === "diode" || p.kind === "npn")
       ? Scope(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) }) : null,
+    h.details.class("examples").children(h.summary.children("Example boards"),
+      h.form.on("submit", ({ fields }) => {
+        const item = examples[Number(fields.example)];
+        if (item) return Act.Load({ bench: readBoard(JSON.parse(item[1])).data });
+      }).children(
+        h.select.attrs({ name: "example", "aria-label": "Example board" }).children(
+          ...examples.map(([name], index) => h.option.attr("value", String(index)).children(name))),
+        b.boards.length ? h.p.children("This replaces your boards. Undo restores them.") : null,
+        h.button.attr("type", "submit").children(b.boards.length ? "Replace with example" : "Load example"),
+      ),
+    ),
     h.details.class("first-loop").children(
       h.summary.children("Build First light"),
       h.ol.children(
