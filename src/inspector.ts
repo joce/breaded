@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
-import type { Device, Report } from "./circuit.js";
-import { nets } from "./drawing.js";
+import type { Circuit, Device, Report } from "./circuit.js";
+import { format, instruments, troubleshooting } from "./multimeter.js";
 import { Action, type Sketch } from "./sketch.js";
 
 type H = Html.H<Action>;
@@ -30,13 +30,7 @@ export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: 
   );
 }
 
-export function format(value: number) {
-  const size = Math.abs(value);
-  return size >= 10000 || (size > 0 && size < 0.01) ? value.toExponential(2) : value.toFixed(2);
-}
-
-function readings(h: H, m: Sketch, report: Report, part: Device | undefined) {
-  const links = nets(m.drawing);
+function readings(h: H, m: Sketch, report: Report, part: Device | undefined, links: Readonly<Record<string, string>>) {
   const source = m.drawing.symbols.find(s => s.part.kind === "source")?.part;
   const voltage = (id: string) => {
     const net = links[id];
@@ -69,38 +63,7 @@ function readings(h: H, m: Sketch, report: Report, part: Device | undefined) {
   );
 }
 
-function guidance(h: H, m: Sketch, report: Report) {
-  const note = (title: string, message: string) => h.div.class("wiring-note").attr("role", "status").children(
-    h.strong.children(title), h.p.children(message),
-  );
-  const problems = report.diagnostics;
-  const fault = problems.find(d => d.code === "Unsupported" || d.code === "SolverError");
-  if (fault) return note("No reading", fault.message + (fault.message.startsWith("Short circuit")
-    ? " Remove the bypass wire or put a resistor in the loop." : ""));
-  if (problems.some(d => d.code === "MissingSupply")) return note("Missing supply", "Place a DC supply to power the circuit.");
-  const open = problems.filter(d => d.code === "MissingPin");
-  if (open.length) return note("Open circuit", "Connect each loose pin to another pin. Still open · " +
-    open.slice(0, 6).map(d => d.pin).join(", ") + (open.length > 6 ? " and " + (open.length - 6) + " more." : "."));
-  const high = problems.find(d => d.code === "Overcurrent");
-  if (high) return note("Too much current", high.message + " Increase the series resistance.");
-  const sw = m.drawing.symbols.find(s => s.part.kind === "switch" && !s.part.closed);
-  if (sw) return note(sw.part.id + " is open", "Current cannot cross the gap. Select the switch to close it.");
-  const floating = problems.find(d => d.code === "Floating");
-  if (floating) return note("Floating connection", floating.message + " Check its path back to the supply.");
-  const led = m.drawing.symbols.find(s => s.part.kind === "led")?.part;
-  if (led?.kind === "led" && report.measurements?.amps[led.id] === 0) {
-    const links = nets(m.drawing);
-    const a = report.measurements.volts[links[led.id + ".a"]!];
-    const b = report.measurements.volts[links[led.id + ".b"]!];
-    if (a !== undefined && b !== undefined && a < b) {
-      return note(led.id + " is reversed", "Swap the wires so the anode (a) is at a higher voltage than the cathode (b).");
-    }
-    return note(led.id + " is off", "This model needs more than " + led.drop + " V from a to b to turn on.");
-  }
-  return null;
-}
-
-export function inspector(h: H, m: Sketch, report: Report) {
+export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, names: Readonly<Record<string, string>>) {
   const { drawing, selected } = m;
   const symbol = drawing.symbols.find(s => s.part.id === selected);
   const part = symbol?.part;
@@ -108,7 +71,7 @@ export function inspector(h: H, m: Sketch, report: Report) {
   const option = (id: string, name: string) => h.option.attr("value", id).children(id + " · " + name);
   const empty = !drawing.symbols.length && !drawing.junctions.length;
   return h.aside.class("inspector").children(
-    h.h2.children("Inspector"),
+    instruments(h, circuit, report, names, m.meter, m.selected, meter => Action.Meter({ meter })),
     m.copy ? h.p.children("Independent schematic. Edits leave the breadboard unchanged.") : null,
     !m.saved || m.notice ? h.div.class("wiring-note").attr("role", "alert")
       .children(m.notice || (m.conflict ? "This drawing changed in another tab. Your edits here are unsaved. Reload to see the newer draft."
@@ -129,7 +92,7 @@ export function inspector(h: H, m: Sketch, report: Report) {
     strip ? h.p.children("Original strip · " + strip) : null,
     selected ? h.div.class("row edit-actions").children(
       part ? h.button.on("click", Action.Rotate()).children("Rotate 90°")
-        : drawing.junctions.some(j => j.id === selected)
+        : !m.meter.picking && drawing.junctions.some(j => j.id === selected)
           ? h.button.on("click", Action.Endpoint({ id: selected })).children("Wire from here") : null,
       h.button.class("remove").on("click", Action.Delete()).children("Delete"),
     ) : null,
@@ -141,10 +104,10 @@ export function inspector(h: H, m: Sketch, report: Report) {
         h.li.children("Click two terminal circles to join them. Click the grid in between to add a bend."),
         h.li.children("Wire + through the switch and resistor to the LED’s anode (a). Connect its cathode (b) to −."),
       ),
-    ) : readings(h, m, report, part),
-    empty ? null : guidance(h, m, report),
+    ) : m.meter.open ? null : readings(h, m, report, part, names),
+    ...(empty ? [] : troubleshooting(h, circuit, report, id => Action.Locate({ id }))),
     m.pending ? h.p.children("Wiring from " + m.pending.from + ". Click a pin or wire to finish, or the grid to bend.")
-      : !empty && !selected ? h.p.children("Click a part to edit it or a wire to measure its voltage.") : null,
+      : !empty && !selected && !m.meter.open ? h.p.children("Click a part to edit it or a wire to measure its voltage.") : null,
     h.div.class("sketch-keys").children(
       h.div.children("R rotate · Delete remove · Esc cancel"),
       h.div.children("Arrows move or pan · Ctrl+Z undo"),

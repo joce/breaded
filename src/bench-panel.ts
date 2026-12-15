@@ -1,19 +1,22 @@
 import type { Html } from "effect/ui/html";
 import type { Color } from "./bench.js";
 import { type Analysis, colors } from "./bench-canvas.js";
-import { format, settings } from "./inspector.js";
+import { format, instruments, troubleshooting } from "./multimeter.js";
+import { settings } from "./inspector.js";
 import { Act, type Workbench } from "./workbench.js";
 
 type H = Html.H<Act>;
 const names = { led: "LED", resistor: "Resistor", source: "Supply", switch: "Switch" };
 
 export function benchHint(m: Workbench) {
+  if (m.meter.picking) return "Click a hole for the " + m.meter.picking + " lead. Esc cancels.";
   if (!m.bench.boards.length) return "Add a breadboard to begin.";
   if (m.tool === "pan") return "Drag to pan. Press Esc to resume " + m.resume + ".";
   if (m.tool === "move") return "Choose the new hole for " + m.selected + ".a. The other lead moves with it.";
   if (m.tool === "from" || m.tool === "to") return "Choose a free hole for this end of " + m.selected + ".";
   if (m.tool === "select") {
     if (m.bench.jumpers.some(w => w.id === m.selected)) return "Drag a square to reroute the jumper.";
+    if (m.meter.open) return "Choose Red or Black on the multimeter, then click a hole.";
     return "Point to a hole to trace its connections. Click to hold the reading.";
   }
   if (m.tool === "jumper") return m.first ? "From " + m.first + " · Choose the other end." : "Choose a free hole for the first end.";
@@ -75,13 +78,9 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
   const option = (id: string, title: string) => h.option.attr("value", id).children(id + " · " + title);
   const button = (name: string, act: Act) => h.button.on("click", act).children(name);
   const note = (message: string) => h.p.class("wiring-note").attr("role", "status").children(message);
-  const open = b.parts.find(p => p.part.kind === "switch" && !p.part.closed);
-  const first = report.diagnostics.find(d => d.code !== "Floating");
-  const warning = first?.message ?? (open ? open.part.id + " is open. Current cannot cross the gap." :
-    report.diagnostics.length ? "A strip has no path to the supply. Trace its connected holes to check the wiring." : "");
   const placing = m.tool !== "select" && m.tool !== "pan";
   return h.aside.class("inspector bench-panel").children(
-    h.h2.children("Inspector"),
+    instruments(h, analysis.circuit, report, analysis.holes, m.meter, selected, meter => Act.Meter({ meter })),
     h.details.class("first-loop").children(
       h.summary.children("Build First light"),
       h.ol.children(
@@ -119,13 +118,13 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
       h.div.class("edit-actions").children(button("Add bend", Act.Bend()), button("Auto route", Act.ResetRoute())),
     ) : null,
     selected ? h.button.class("remove").on("click", Act.Delete()).children("Delete " + selected) : null,
-    b.boards.length && !placing ? h.select.attr("aria-label", "Probe a hole").value(m.contact)
+    b.boards.length && !placing && !m.meter.open ? h.select.attr("aria-label", "Probe a hole").value(m.contact)
       .on("input", ({ value }) => Act.Hole({ address: value })).children(
         h.option.attr("value", "").children("Probe a hole…"),
         ...Object.keys(analysis.holes).map(id => h.option.attr("value", id).children(id)),
       ) : null,
-    meter(h, m, analysis, probing),
-    b.parts.length && warning ? note(warning) : null,
+    m.meter.open ? null : meter(h, m, analysis, probing),
+    ...(b.parts.length ? troubleshooting(h, analysis.circuit, report, id => Act.Locate({ id })) : []),
     !b.parts.length && !placing ? h.p.children("Each column has two separate strips. The five holes a–e are joined, as are f–j. Use a jumper to cross the center gap.") : null,
     h.div.class("sketch-keys").children("R rotate · Delete remove · Esc cancel"),
   );

@@ -1,5 +1,5 @@
 import { Data, Effect, Schema } from "effect";
-import { solve, type Part, type Reading } from "./dc.js";
+import { IdealLoop, solve, type Part, type Reading } from "./dc.js";
 import { Id } from "./identity.js";
 
 // Pin names never change when a symbol moves or a package turns around.
@@ -140,7 +140,10 @@ export function inspect(circuit: Circuit): Report {
     try {
       measurements = solve(netlist(circuit), issue => diagnostics.push(issue));
     } catch (error) {
-      diagnostics.push({ code: "SolverError", message: error instanceof Error ? error.message : String(error) });
+      diagnostics.push({
+        code: "SolverError", message: error instanceof Error ? error.message : String(error),
+        ...(error instanceof IdealLoop ? { part: error.part } : {}),
+      });
     }
   }
   return { selection, measurements, diagnostics };

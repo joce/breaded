@@ -5,11 +5,13 @@ import {
 } from "./bench.js";
 import { Point } from "./drawing.js";
 import { defaultDevice, unusedId } from "./sketch.js";
+import { Meter, clip, idleMeter } from "./measure.js";
 
 const Tool = Schema.Literals(["select", "pan", "source", "switch", "resistor", "led", "jumper", "move", "from", "to"]);
 export type Tool = typeof Tool.Type;
 const Drag = Schema.Struct({ id: Schema.String, at: Point, end: Point, index: Schema.Int });
 export const Workbench = Schema.Struct({
+  meter: Meter,
   bench: Bench, past: Schema.Array(Bench), future: Schema.Array(Bench),
   selected: Schema.String, tool: Tool, resume: Tool, first: Schema.String, color: Color,
   hover: Schema.String, contact: Schema.String, drag: Schema.NullOr(Drag),
@@ -20,6 +22,7 @@ export const Workbench = Schema.Struct({
 });
 export type Workbench = typeof Workbench.Type;
 export const Act = UiSchema.TaggedEnum({
+  Meter: { meter: Meter }, Locate: { id: Schema.String },
   AddBoard: {}, Tool: { tool: Tool }, Pick: { id: Schema.String }, Hole: { address: Schema.String },
   Drag: { id: Schema.String, at: Point, index: Schema.Int }, Motion: { point: Point, hover: Schema.String },
   Up: { point: Point }, Clear: {}, Cancel: {}, Rotate: {}, Flip: {}, Split: {}, Delete: {},
@@ -36,12 +39,13 @@ export function initialBench(bench = emptyBench()): Workbench {
   return {
     bench, past: [], future: [], selected: "", tool: "select", resume: "select", first: "", hover: "", contact: "",
     color: "green", drag: null, offset: { x: 0, y: 0 }, zoom: 1, notice: "", saved: true, replacing: false, hasCopy: false,
-    filing: false, requires: [], stored: null, conflict: false, recovery: false,
+    filing: false, requires: [], stored: null, conflict: false, recovery: false, meter: idleMeter(),
   };
 }
 
 function reset(m: Workbench, selected = ""): Workbench {
-  return { ...m, selected, tool: "select", resume: "select", hover: "", contact: "", first: "", drag: null, notice: "" };
+  return { ...m, selected, tool: "select", resume: "select", hover: "", contact: "", first: "", drag: null, notice: "",
+    meter: { ...m.meter, picking: "" } };
 }
 
 function change(m: Workbench, bench: Bench, selected = m.selected): Workbench {
@@ -151,7 +155,7 @@ function step(m: Workbench, act: Act): Workbench {
     case "Copied": return { ...m, replacing: false };
     case "Cancel": return m.replacing ? { ...m, replacing: false }
       : m.tool === "pan" ? { ...m, tool: m.resume, drag: null } : reset(m);
-    case "Clear": return change(m, emptyBench(), "");
+    case "Clear": return change({ ...m, meter: idleMeter() }, emptyBench(), "");
     case "Undo": return m.first || !past.length ? reset(m) : {
       ...reset(m), bench: past.at(-1)!, past: past.slice(0, -1), future: [b, ...future],
     };
@@ -166,13 +170,15 @@ function step(m: Workbench, act: Act): Workbench {
     }
     case "Tool": {
       if (act.tool === "pan") return m.tool === "pan"
-        ? { ...m, tool: m.resume, drag: null } : { ...m, tool: "pan", resume: m.tool, drag: null };
+        ? { ...m, tool: m.resume, drag: null } : { ...m, tool: "pan", resume: m.tool, drag: null, meter: { ...m.meter, picking: "" } };
       if (m.tool === "pan" && act.tool === m.resume) return { ...m, tool: m.resume, drag: null };
       return { ...reset(m, ["from", "to", "move"].includes(act.tool) ? selected : ""), tool: act.tool };
     }
-    case "Pick": return reset(m, act.id);
-    case "Hole": return chooseHole(m, act.address);
+    case "Meter": return { ...reset(m, selected), meter: act.meter };
+    case "Locate": case "Pick": return reset(m, act.id);
+    case "Hole": return m.meter.picking ? { ...m, meter: clip(m.meter, act.address) } : chooseHole(m, act.address);
     case "Drag": {
+      if (m.meter.picking) return m;
       const id = m.tool === "select" ? act.id : "";
       const base = id || m.tool === "select" ? reset(m, id) : m;
       return { ...base, drag: { id, index: act.index, at: act.at, end: act.at } };

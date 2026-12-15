@@ -7,6 +7,8 @@ import { fromBoard } from "./convert.js";
 import { edit, emptyCircuit, inspect } from "./circuit.js";
 import { compileDrawing, nets } from "./drawing.js";
 import { defaults, evaluate, parseProject } from "./lesson.js";
+import { measure } from "./measure.js";
+import { advice } from "./advice.js";
 
 const attempt = <A>(task: () => A) => Effect.try({
   try: task,
@@ -16,11 +18,24 @@ const attempt = <A>(task: () => A) => Effect.try({
 const run = Effect.gen(function* () {
   const args = process.argv.slice(2);
   const mode = args[0]?.startsWith("--") ? args.shift() : undefined;
+  const probes = mode === "--measure" ? args.splice(0, 3) : [];
   if (args.length > 1 || (mode && !args.length)) {
     return yield* Effect.fail(new Error("Expected one JSON argument or - for stdin."));
   }
   const input = args[0] === "-" ? yield* attempt(() => readFileSync(0, "utf8")) : args[0];
   if (input === undefined) return evaluate(defaults);
+  if (mode === "--measure") return yield* attempt(() => {
+    const value = JSON.parse(input);
+    function schematic() {
+      const drawing = readDrawing(value).data;
+      const circuit = compileDrawing(drawing);
+      return { circuit, report: inspect(circuit), holes: nets(drawing) };
+    }
+    const { circuit, report, holes } = value?.kind === "board" || (value?.kind === undefined && Array.isArray(value?.boards))
+      ? analyzeBench(readBoard(value).data) : schematic();
+    const meter = measure(circuit, report, probes[0]!, probes[1]!, probes[2]!, holes);
+    return { circuit, report, meter, advice: advice(circuit, report) };
+  });
   if (mode === "--trace") return yield* attempt(() => traceBoard(JSON.parse(input)));
   if (mode === "--bench") return yield* attempt(() => analyzeBench(readBoard(JSON.parse(input)).data));
   if (mode === "--convert") return yield* attempt(() => {

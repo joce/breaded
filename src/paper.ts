@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html";
+import { probes } from "./multimeter.js";
 import { inspect } from "./circuit.js";
 import { type Drawing, type Point, compileDrawing, nets, path, position, terminal } from "./drawing.js";
 import { Action, type Sketch, newPart, preview } from "./sketch.js";
@@ -45,7 +46,8 @@ function wires(h: H, m: Sketch, d: Drawing, names: Readonly<Record<string, strin
 
 export function paper(h: H, m: Sketch) {
   const { drawing: d, offset } = preview(m);
-  const report = inspect(compileDrawing(d));
+  const circuit = compileDrawing(d);
+  const report = inspect(circuit);
   const names = nets(d);
   const { tool, pending, cursor } = m;
   const placing = tool !== "select" && tool !== "pan" && tool !== "junction";
@@ -53,7 +55,7 @@ export function paper(h: H, m: Sketch) {
   const active = (id: string) => names[id] !== undefined && names[id] === names[m.selected];
   const canvas = h.svg.id("paper").attrs({
     "aria-label": "Schematic drawing", tabindex: "0",
-    class: pending || placing || tool === "junction" ? "routing" : tool === "pan" ? "panning" : "",
+    class: pending || m.meter.picking || placing || tool === "junction" ? "routing" : tool === "pan" ? "panning" : "",
   })
     .on("pointerdown", onPress(), capture)
     .on("pointermove", ({ x, y }) => track ? Action.Motion({ point: { x, y } }) : undefined)
@@ -84,10 +86,19 @@ export function paper(h: H, m: Sketch) {
           const id = symbol.part.id + "." + side;
           return pin(h, m, id, terminal(symbol, side), !!names[id], active(id));
         })),
+        probes(h, m.meter, id => {
+          const wire = d.wires.find(w => w.id === id);
+          if (wire) {
+            const [a, b] = path(d, wire);
+            return { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 };
+          }
+          return d.junctions.find(j => j.id === id)?.at ??
+            (d.symbols.some(s => id === s.part.id + ".a" || id === s.part.id + ".b") ? position(d, id) : undefined);
+        }),
         pending ? h.polyline.class("rubber").attr("points", points([position(d, pending.from), ...pending.bends, cursor])) : null,
         placing ? h.g.attrs({ transform: translate(cursor), opacity: "0.55", "pointer-events": "none" })
           .children(symbolGlyph(h, newPart(d, tool), 0, false, false)) : null,
       ),
     );
-  return { canvas, report };
+  return { canvas, circuit, report, names };
 }

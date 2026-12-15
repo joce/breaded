@@ -53,3 +53,24 @@
   padding-top: 12px;
   border-top: 1px solid var(--rule);
 }
+.inspector .meter-toggle { border: 1px solid #bed5c9; color: #11624f; background: #f2f8f4 }
+.inspector .meter-toggle[aria-pressed=true] { background: #1b443c; color: #fff }
+.inspector .multimeter { margin-top: 12px; padding: 12px 14px 16px; font-size: 13px }
+.multimeter .row { gap: 9px; margin-top: 5px }
+.multimeter .row:first-child { margin-top: 0 }
+.multimeter .row > :first-child { flex-shrink: 0 }
+.multimeter .row select { color: #173e36; font: 14px var(--mono); padding: 6px 4px }
+.multimeter .row button { padding: 4px 8px; min-height: 32px; background: #ffffff15; color: white }
+.multimeter .row button:hover, .multimeter .row button[aria-pressed=true] { box-shadow: inset 0 0 0 2px #fff }
+.multimeter .row .pick-red { background: #bd2633; width: 82px }
+.multimeter .row .pick-black { background: #111c25; width: 82px }
+.multimeter .branch { border-top: 1px solid #ffffff38; margin: 12px 0 7px; padding-top: 12px }
+.multimeter .branch > :first-child span { width: 82px }
+.multimeter .branch small { display: block; margin-top: 8px; color: #bcdecf; font-size: 12px }
+.inspector .multimeter output { font-size: 28px }
+.inspector .wiring-note button { margin: 6px 4px 0 0; white-space: normal; border: 1px solid #e4cc9c }
+@media (min-width: 570px) and (max-width: 780px) {
+  .multimeter { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px }
+  .multimeter > * { grid-column: 1 }
+  .multimeter .branch { grid-column: 2; grid-row: 1 / 6; border: 0; border-left: 1px solid #ffffff38; padding: 6px 0 0 18px; margin: 0 }
+}

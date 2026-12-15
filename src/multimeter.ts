@@ -1,0 +1,86 @@
+import type { Html } from "effect/ui/html";
+import { advice } from "./advice.js";
+import type { Circuit, Report } from "./circuit.js";
+import type { Point } from "./drawing.js";
+import { defaultMeter, measure, type Meter } from "./measure.js";
+
+export function format(value: number) {
+  const size = Math.abs(value);
+  return size >= 10000 || (size > 0 && size < 0.01) ? value.toExponential(2) : value.toFixed(2);
+}
+
+export function instruments<M>(
+  h: Html.H<M>, circuit: Circuit, report: Report, points: Readonly<Record<string, string>>,
+  meter: Meter, selected: string, change: (next: Meter) => M,
+) {
+  const { red, black, branch, open, picking } = meter;
+  const set = (patch: Partial<Meter>) => change({ ...meter, picking: "", ...patch });
+  const heading = h.div.class("row").children(
+    h.h2.children("Inspector"),
+    circuit.parts.length || open ? h.button.class("meter-toggle").attr("aria-pressed", open ? "true" : "false")
+      .on("click", !red ? change(defaultMeter(circuit, selected)) : set({ open: !open })).children("Multimeter") : null,
+  );
+  if (!open) return heading;
+  const ids = circuit.parts.map(p => p.id);
+  const options = [...new Set([...ids.flatMap(id => [id + ".a", id + ".b"]), ...Object.keys(points)])];
+  const select = (name: string, key: "red" | "black" | "branch", items: string[]) => {
+    const id = meter[key];
+    const option = (value: string, text: string) => h.option.attr("value", value).children(text);
+    return h.select.attr("aria-label", name).value(id)
+      .on("input", ({ value }) => set({ [key]: value })).children(
+        items.includes(id) ? null : option(id, id + " (missing)"),
+        ...items.map(item => option(item, item)),
+      );
+  };
+  const lead = (key: "red" | "black", name: string) => h.div.class("row").children(
+    h.button.class("pick-" + key).attrs({
+      "aria-label": "Pick " + key, title: "Choose the " + key + " lead on the canvas", "aria-pressed": picking === key ? "true" : "false",
+    }).on("click", set({ picking: picking === key ? "" : key })).children(name),
+    select(name, key, options),
+  );
+  const { volts, amps, watts } = measure(circuit, report, red, black, branch, points);
+  const scaled = (n: number | null, unit: string) =>
+    n === null ? "Unavailable" : Number.isFinite(n * 1000) ? format(n * 1000) + " m" + unit : format(n) + " " + unit;
+  return h.div.children(
+    heading,
+    h.section.class("meter multimeter").children(
+      h.div.class("row").children(h.span.children("Red − black"), h.button.on("click", set({ red: black, black: red })).children("Swap leads")),
+      h.output.attr("aria-label", "Voltage difference").children(volts === null ? "Unavailable" : format(volts) + " V"),
+      lead("red", "Red (+)"), lead("black", "Black (−)"),
+      h.small.children(picking ? "Pick " + picking + " on the canvas. Esc cancels." : "Click a lead to place it on the canvas."),
+      h.div.class("branch").attr("aria-live", "polite").children(
+        h.div.class("row").children(h.span.children("Branch"), select("Branch", "branch", ids)),
+        h.div.class("row").children(h.span.children("a → b"), h.strong.children(scaled(amps, "A"))),
+        h.div.class("row").children(h.span.children(watts === null ? "Power" : watts < 0 ? "Delivered" : "Absorbed"),
+          h.strong.children(scaled(watts, "W"))),
+        volts === null || amps === null || watts === null
+          ? h.small.children("Check for a missing part, a floating point or a wiring fault.") : null,
+      ),
+    ),
+  );
+}
+
+export function probes<M>(h: Html.H<M>, meter: Meter, position: (id: string) => Point | undefined) {
+  if (!meter.open) return null;
+  const red = position(meter.red), black = position(meter.black);
+  const shared = red && black && red.x === black.x && red.y === black.y;
+  return h.g.attr("pointer-events", "none").children(...(["red", "black"] as const).map(lead => {
+    const p = lead === "red" ? red : black;
+    if (!p) return null;
+    const color = lead === "red" ? "#c82c36" : "#1a2530";
+    const dx = shared ? (lead === "red" ? -5 : 5) : 0;
+    return h.g.attr("transform", "translate(" + p.x + " " + p.y + ")").children(
+      h.circle.attrs({ cx: String(dx), r: shared ? "6" : "9", fill: color, stroke: "white", "stroke-width": "1.5" }),
+      h.svgText.attrs({ x: String(dx), y: shared ? "3" : "5", "text-anchor": "middle", fill: "white", "font-weight": "700", "font-size": shared ? "10" : "16" })
+        .children(lead === "red" ? "+" : "−"),
+    );
+  }));
+}
+
+export function troubleshooting<M>(h: Html.H<M>, circuit: Circuit, report: Report, locate: (id: string) => M) {
+  return advice(circuit, report).map(({ title, message, parts }) =>
+    h.div.class("wiring-note").attr("role", "status").children(
+      h.strong.children(title), h.p.children(message),
+      ...parts.map(id => h.button.on("click", locate(id)).children("Locate " + id)),
+    ));
+}

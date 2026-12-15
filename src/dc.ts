@@ -12,6 +12,12 @@ export type Reading = {
   warnings: string[];
 };
 
+export class IdealLoop extends Error {
+  constructor(readonly part: string) {
+    super(`Short circuit or loop of ideal voltage constraints at ${part}.`);
+  }
+}
+
 export type Warning =
   | { code: "Floating"; net: string; message: string }
   | { code: "Overcurrent"; part: string; message: string };
@@ -139,7 +145,7 @@ function analyze(branches: readonly Part[], ground: string) {
       const from = root(p.a);
       const to = root(p.b);
       if (from === to) {
-        throw new Error(`Short circuit or loop of ideal voltage constraints at ${p.id}.`);
+        throw new IdealLoop(p.id);
       }
       parent.set(from, to);
       const i = nodes.size + currentIndex.size;

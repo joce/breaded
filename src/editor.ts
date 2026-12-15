@@ -80,11 +80,13 @@ function toolbar(h: H, m: Sketch) {
 
 function prompt(m: Sketch) {
   if (m.notice) return m.notice;
+  if (m.meter.picking) return "Click a terminal, wire or junction for the " + m.meter.picking + " lead. Esc cancels.";
   if (m.pending) return "From " + m.pending.from + " · Click to bend, finish at a pin or wire, or press Esc.";
   if (m.tool === "pan") return "Drag the canvas to pan. Press Esc to return to Select.";
   if (m.tool === "junction") return "Click a wire to split it. At a crossing, the dot joins both wires.";
   if (m.tool !== "select") return "Click the grid to place a component. Press Esc to cancel.";
   if (m.drawing.wires.some(w => w.id === m.selected)) return "Drag a square to move a bend. Use Junction to branch a wire.";
+  if (m.meter.open) return "Choose Red or Black on the multimeter, then click a pin or wire.";
   if (m.drawing.symbols.length) return "Click two terminal circles to wire. Crossings stay separate without a junction.";
   return "Choose a component above, then click the grid.";
 }
@@ -100,13 +102,13 @@ export const Editor = Html.component({ name: "Schematic", props: Sketch, model: 
   update: ($, action) => {
     if (action._tag === "View") return $.run(Measure.make({ delta: action.delta }));
     const next = updateSketch($.model, action);
-    if (action._tag === "Imported") return $.set(next).run(Measure.make({ delta: 0 }));
+    if (action._tag === "Imported" || action._tag === "Locate") return $.set(next).run(Measure.make({ delta: 0 }));
     return next.drawing === $.model.drawing || next.recovery ? next : $.set(next).run(SaveDrawing.make({
       text: JSON.stringify(drawingFile(next.drawing, next.requires)), copy: next.copy, stored: next.stored,
     }));
   },
   view: (h, m) => {
-    const { canvas, report } = paper(h, m);
+    const { canvas, circuit, report, names } = paper(h, m);
     const empty = !m.drawing.symbols.length && !m.drawing.junctions.length;
     return h.div.class("editor").children(
       canvas,
@@ -146,7 +148,7 @@ export const Editor = Html.component({ name: "Schematic", props: Sketch, model: 
           ),
         ),
       ),
-      inspector(h, m, report),
+      inspector(h, m, circuit, report, names),
     );
   },
 });

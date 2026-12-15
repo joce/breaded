@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import type { Device } from "./circuit.js";
+import { Meter, clip, idleMeter } from "./measure.js";
 import { Drawing, Point, blank, checkDrawing, path, remove, split } from "./drawing.js";
 
 const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led"]);
@@ -9,6 +10,7 @@ const Drag = Schema.Struct({ id: Schema.String, start: Point, position: Point, i
 const Pending = Schema.Struct({ from: Schema.String, bends: Schema.Array(Point) });
 
 export const Sketch = Schema.Struct({
+  meter: Meter,
   drawing: Drawing,
   copy: Schema.Boolean,
   stored: Schema.NullOr(Schema.String), conflict: Schema.Boolean, recovery: Schema.Boolean,
@@ -27,6 +29,7 @@ export const Sketch = Schema.Struct({
 });
 export type Sketch = typeof Sketch.Type;
 export const Action = UiSchema.TaggedEnum({
+  Meter: { meter: Meter }, Locate: { id: Schema.String },
   Tool: { tool: Tool },
   Down: { point: Point, target: Schema.String, index: Schema.Int },
   Motion: { point: Point },
@@ -52,7 +55,7 @@ export function start(drawing = blank()): Sketch {
   return {
     drawing, copy: false, stored: null, conflict: false, past: [], future: [], selected: "", tool: "select", drag: null, pending: null,
     cursor: { x: 400, y: 340 }, zoom: 1, offset: { x: 0, y: 0 }, notice: "", saved: true,
-    filing: false, requires: [], recovery: false,
+    filing: false, requires: [], recovery: false, meter: idleMeter(),
   };
 }
 
@@ -214,8 +217,9 @@ export function preview(m: Sketch) {
 function change(m: Sketch, msg: Action): Sketch {
   const { drawing: d, selected, past, future } = m;
   const symbol = d.symbols.find(s => s.part.id === selected);
-  const idle = { ...m, drag: null, pending: null, tool: "select" as const };
+  const idle = { ...m, drag: null, pending: null, tool: "select" as const, meter: { ...m.meter, picking: "" as const } };
   switch (msg._tag) {
+    case "Meter": return { ...idle, meter: msg.meter };
     case "Files": return { ...m, filing: msg.open };
     case "Imported": return {
       ...start(msg.drawing), copy: m.copy, requires: msg.requires, stored: msg.stored,
@@ -226,10 +230,14 @@ function change(m: Sketch, msg: Action): Sketch {
     };
     case "View": return m;
     case "Tool": return { ...idle, tool: msg.tool, selected: "" };
-    case "Select": return { ...idle, selected: msg.id };
+    case "Locate": case "Select": return { ...idle, selected: msg.id };
     case "Cancel": return { ...idle, selected: "" };
-    case "Endpoint": return endpoint(m, msg.id);
-    case "Down": return press(m, msg);
+    case "Endpoint": return m.meter.picking ? { ...idle, meter: clip(m.meter, msg.id) } : endpoint(m, msg.id);
+    case "Down": {
+      if (!m.meter.picking) return press(m, msg);
+      return d.wires.some(w => w.id === msg.target) || d.junctions.some(j => j.id === msg.target)
+        ? { ...idle, meter: clip(m.meter, msg.target) } : m;
+    }
     case "Motion": return { ...m, cursor: grid(m, msg.point), drag: m.drag && { ...m.drag, position: msg.point } };
     case "Up": {
       if (!m.drag) return m;
@@ -246,7 +254,7 @@ function change(m: Sketch, msg: Action): Sketch {
       ...idle, drawing: future[0]!, past: [...past, d], future: future.slice(1), selected: "",
     } : idle;
     case "Delete": return selected ? commit(m, remove(d, selected), "") : idle;
-    case "Clear": return commit(m, blank(), "");
+    case "Clear": return commit({ ...m, meter: idleMeter() }, blank(), "");
     case "Load": {
       try { return commit(m, checkDrawing(msg.drawing), ""); }
       catch { return { ...m, notice: "Invalid schematic. Check component IDs and wire endpoints." }; }

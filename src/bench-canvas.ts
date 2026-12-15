@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { type Bench, type Color, type Jumper, type Mounted, analyzeBench, holePosition, localHole } from "./bench.js";
+import { probes } from "./multimeter.js";
 import { boardFace, componentBody } from "./bench-art.js";
 import type { Point } from "./drawing.js";
 import { Act, type Workbench, previewBench, route } from "./workbench.js";
@@ -84,7 +85,7 @@ export function workSurface(h: H, m: Workbench) {
   const placing = m.tool !== "select" && m.tool !== "pan";
   const pending = m.first && m.hover ? [holePosition(b, m.first), holePosition(b, m.hover)] : [];
   const canvas = h.svg.id("paper").attrs({
-    class: "work-surface" + (placing ? " routing" : m.tool === "pan" ? " panning" : ""),
+    class: "work-surface" + (placing || m.meter.picking ? " routing" : m.tool === "pan" ? " panning" : ""),
     tabindex: "0", "aria-label": "Breadboard workbench",
   }).on("pointerdown", drag(), capture)
     .on("pointermove", ({ x, y }) => m.drag ? Act.Motion({ point: { x, y }, hover: "" }) : undefined)
@@ -99,7 +100,7 @@ export function workSurface(h: H, m: Workbench) {
           ...contacts.filter(id => id.startsWith(board.id + "."))
             .map(id => socket(h, m, id, holes[id] === net, occupied.has(id))),
         )),
-        h.g.attr("pointer-events", m.tool === "select" ? "auto" : "none").children(
+        h.g.attr("pointer-events", m.tool === "select" && !m.meter.picking ? "auto" : "none").children(
           ...b.jumpers.map(w => jumper(h, b, w, holes[w.from] === net)),
           ...b.parts.map(p => component(h, b, p, p.part.id === m.selected, (report.measurements?.amps[p.part.id] ?? 0) > 0)),
           ...(selected ? route(b, selected).slice(1, -1).map((p, index) =>
@@ -108,6 +109,11 @@ export function workSurface(h: H, m: Workbench) {
               role: "button", "aria-label": "Bend " + selected.id + " " + (index + 1),
             }).on("pointerdown", drag(selected.id, index), capture)) : []),
         ),
+        probes(h, m.meter, id => {
+          const part = b.parts.find(p => id === p.part.id + ".a" || id === p.part.id + ".b");
+          const address = part ? (id.endsWith(".a") ? part.a : part.b) : id;
+          return Object.hasOwn(holes, address) ? holePosition(b, address) : undefined;
+        }),
         pending.length ? h.polyline.class("rubber").attr("points", pending.map(p => p.x + "," + p.y).join(" ")) : null,
       ),
     );
