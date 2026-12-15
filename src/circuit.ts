@@ -1,5 +1,6 @@
 import { Data, Effect, Schema } from "effect";
 import { IdealLoop, solve, type Part, type Reading } from "./dc.js";
+import { LedConflict } from "./led-network.js";
 import { Id } from "./identity.js";
 import { FloatingTerminal } from "./nonlinear.js";
 import { packagePins } from "./packages.js";
@@ -170,6 +171,7 @@ export type Diagnostic = {
   pin?: string;
   net?: string;
   part?: string;
+  ledConflict?: { ids: readonly string[]; reason: LedConflict["reason"] };
 };
 
 export interface Report {
@@ -208,8 +210,10 @@ export function inspect(circuit: Circuit): Report {
   if (!supplies.length) diagnostics.push({ code: "MissingSupply", message: "Add a DC supply." });
   // The current solver allocates a dense matrix. Bound it independently of the editor.
   const nonlinear = parts.some(p => p.kind === "npn" || p.kind === "diode");
-  if (parts.length > 128 || (!nonlinear && supplies.length > 1) || leds.length > 1) {
-    diagnostics.push({ code: "Unsupported", message: "DC mode supports 128 parts, one supply and at most one LED." });
+  if (parts.length > 128 || (!nonlinear && supplies.length > 1)) {
+    diagnostics.push({ code: "Unsupported", message: "Linear DC mode supports up to 128 parts and one supply." });
+  } else if (nonlinear && leds.length > 1) {
+    diagnostics.push({ code: "Unsupported", message: "Circuits with diodes or transistors support only one LED." });
   }
   for (const part of parts) {
     for (const pin of pinsOf(part)) {
@@ -223,6 +227,7 @@ export function inspect(circuit: Circuit): Report {
       diagnostics.push({
         code: "SolverError", message: error instanceof Error ? error.message : String(error),
         ...(error instanceof IdealLoop ? { part: error.part } : {}),
+        ...(error instanceof LedConflict ? { part: error.ids[0]!, ledConflict: { ids: error.ids, reason: error.reason } } : {}),
         ...(error instanceof FloatingTerminal ? { part: error.part, net: error.net } : {}),
       });
     }

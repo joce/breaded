@@ -1,0 +1,28 @@
+{
+  "kind": "board",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "boards": [
+      {"id": "B1", "at": {"x": 0, "y": 0}, "turn": 0, "split": false}
+    ],
+    "parts": [
+      {"part": {"id": "V1", "kind": "source", "volts": 5}, "a": "B1.top+3", "b": "B1.top-1"},
+      {"part": {"id": "S1", "kind": "switch", "closed": true}, "a": "B1.h4", "b": "B1.h6"},
+      {"part": {"id": "R1", "kind": "resistor", "ohms": 330}, "a": "B1.d6", "b": "B1.d12"},
+      {"part": {"id": "D1", "kind": "led", "drop": 2}, "a": "B1.b12", "b": "B1.b14"},
+      {"part": {"id": "S2", "kind": "switch", "closed": true}, "a": "B1.h16", "b": "B1.h18"},
+      {"part": {"id": "R2", "kind": "resistor", "ohms": 660}, "a": "B1.d18", "b": "B1.d24"},
+      {"part": {"id": "D2", "kind": "led", "drop": 2}, "a": "B1.b24", "b": "B1.b26"}
+    ],
+    "jumpers": [
+      {"id": "W1", "from": "B1.top+4", "to": "B1.j4", "color": "red", "bends": []},
+      {"id": "W2", "from": "B1.f6", "to": "B1.e6", "color": "green", "bends": []},
+      {"id": "W3", "from": "B1.a14", "to": "B1.bottom-14", "color": "black", "bends": []},
+      {"id": "W4", "from": "B1.top+16", "to": "B1.j16", "color": "red", "bends": []},
+      {"id": "W5", "from": "B1.f18", "to": "B1.e18", "color": "green", "bends": []},
+      {"id": "W6", "from": "B1.a26", "to": "B1.bottom-26", "color": "black", "bends": []},
+      {"id": "W7", "from": "B1.top-29", "to": "B1.bottom-29", "color": "black", "bends": []}
+    ]
+  }
+}

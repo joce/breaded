@@ -10,6 +10,7 @@ import { analyzers, settings } from "./inspector.js";
 import { Act, type Workbench } from "./workbench.js";
 import { readBoard } from "./portable.js";
 import nand from "../examples/nand-board.breaded.json?raw";
+import indicators from "../examples/two-leds-board.breaded.json?raw";
 import timer from "../examples/timer-board.breaded.json?raw";
 import count from "../examples/count-board.breaded.json?raw";
 import clock from "../examples/clock-board.breaded.json?raw";
@@ -31,6 +32,7 @@ const examples = [
   ["Spell TRY with segments", lettersBoard],
   ["RLC resonance", resonance],
   ["Clock a custom counter", dividerClock],
+  ["Two LED branches", indicators],
 ] as const;
 
 type H = Html.H<Act>;

@@ -105,6 +105,39 @@ Use `--schematic -` in place of `--measure R2.a R2.b R2 -` for a circuit report.
 Look for `meter.volts`, `meter.amps` and `meter.watts`. The divider gives
 4 V, 0.002 A and 0.008 W. An unavailable reading appears as `null`.
 
+## Two LED branches
+
+In **Example boards** or **Example circuits**, load **Two LED branches**.
+Both paths start at 5 V and return to the same negative terminal. Each
+contains its own switch, resistor and LED. Before probing, predict whether
+opening S1 will change D2's current.
+
+Open **Multimeter**. Set red to D1.a, black to D1.b and the branch to D1.
+Repeat with D2. With both switches closed you should see the following.
+
+| Branch | LED voltage | Resistor voltage | Current |
+| --- | ---: | ---: | ---: |
+| S1, R1 (330 Ω), D1 | 2.00 V | 3.00 V | 9.09 mA |
+| S2, R2 (660 Ω), D2 | 2.00 V | 3.00 V | 4.55 mA |
+
+Each LED uses 2 V, leaving 3 V across its resistor. Doubling the
+resistance halves the current. Select V1 to see the sum, 13.64 mA out
+of the supply. The glow shows whether a branch conducts. Use the meter
+to compare currents.
+
+Open S1. The total falls to 4.55 mA because D2 still has its own complete
+path. Close S1 and change R2 to 330 Ω. Predict the total before measuring
+it. In the schematic, turn on **Current flow** to follow both branches.
+
+Identical ideal LEDs in parallel after a *single* shared resistor have
+the same voltage. The resistor sets the total current, but this model
+cannot say how much flows through each LED. Give each its own resistor
+to get a separate reading.
+
+The [board](../examples/two-leds-board.breaded.json) and
+[schematic](../examples/two-leds.breaded.json) also work with
+`node dist/cli.js --measure D2.a D2.b D2 -` using the pipe commands above.
+
 ## Assumptions and accuracy
 
 The tables round to the nearest 0.01 mA and 0.01 mW. The
