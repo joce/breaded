@@ -1,4 +1,4 @@
-import type { Circuit, Device, Diagnostic, Report } from "./circuit.js";
+import { pinsOf, type Circuit, type Device, type Diagnostic, type Report } from "./circuit.js";
 
 export type Advice = { title: string; message: string; parts: readonly string[] };
 
@@ -6,13 +6,21 @@ function list(names: readonly string[]) {
   return names.slice(0, 4).join(", ") + (names.length > 4 ? " and " + (names.length - 4) + " more" : "");
 }
 
-const owners = (pins: readonly string[]) => [...new Set(pins.map(pin => pin.slice(0, -2)))];
+const owners = (pins: readonly string[]) => [...new Set(pins.map(pin => pin.slice(0, pin.indexOf("."))))];
 
 // The solver names the part that closed the loop, which depends on part order.
 // Follow only the other ideal connections to locate the whole bypass.
 function solverAdvice({ parts, connections }: Circuit, issue: Diagnostic): Advice {
+  if (issue.net) return {
+    title: "Floating connection", message: issue.message,
+    parts: owners(Object.keys(connections).filter(pin => connections[pin] === issue.net)),
+  };
   const last = parts.find(p => p.id === issue.part);
   if (!last) {
+    const devices = parts.filter(p => p.kind === "diode" || p.kind === "npn");
+    if (devices.length) return {
+      title: "No operating point", parts: devices.map(p => p.id), message: issue.message,
+    };
     const ids = parts.map(p => p.id);
     return {
       title: "No reading", parts: ids,
@@ -39,6 +47,10 @@ function solverAdvice({ parts, connections }: Circuit, issue: Diagnostic): Advic
   const loop = [last, ...(rest ?? [])];
   const ids = loop.map(p => p.id);
   const supply = loop.find(p => p.kind === "source");
+  if (loop.filter(p => p.kind === "source").length > 1) return {
+    title: "Conflicting supplies", parts: ids,
+    message: "The supplies share a loop of ideal conductors. Add series resistance or separate their outputs.",
+  };
   if (supply && last.kind === "led") return {
     title: "Conflicting voltages", parts: ids,
     message: `${supply.id} forces ${Math.abs(supply.volts)} V across ${last.id}. The model holds this LED at ${last.drop} V. Add a resistor in series with ${last.id}.`,
@@ -69,8 +81,24 @@ export function advice(circuit: Circuit, report: Report): readonly Advice[] {
       parts: affected.map(p => p.id),
     }];
   }
+  for (const part of parts) {
+    if (part.kind !== "diode" && part.kind !== "npn") continue;
+    const warning = diagnostics.find(d => d.code === "Overcurrent" && d.part === part.id);
+    if (warning) notes.push({
+      title: "Too much current", parts: [part.id],
+      message: warning.message + " Increase the series resistance. Choose Simulate damage to see an open failure.",
+    });
+    if (part.damaged) notes.push({
+      title: part.id + " has failed open", parts: [part.id], message: "Choose Repair to restore this simulated part.",
+    });
+    const pins = pinsOf(part).map(pin => connections[pin]);
+    if (pins.every(n => n && n === pins[0])) notes.push({
+      title: part.id + " is bypassed", parts: [part.id],
+      message: "Every lead shares a single connection. Move the leads to separate strips or remove the bypass wire.",
+    });
+  }
   const failure = diagnostics.find(d => d.code === "SolverError");
-  if (failure) return [solverAdvice(circuit, failure)];
+  if (failure) return [...notes, solverAdvice(circuit, failure)];
   if (diagnostics.some(d => d.code === "MissingSupply")) {
     const ids = parts.map(p => p.id);
     notes.push({
@@ -114,9 +142,8 @@ export function advice(circuit: Circuit, report: Report): readonly Advice[] {
     for (const net of reached) {
       for (const p of parts) {
         if (p === source) continue;
-        const a = connections[p.id + ".a"], b = connections[p.id + ".b"];
-        if (a === net) reached.add(b);
-        if (b === net) reached.add(a);
+        const linked = pinsOf(p).map(pin => connections[pin]);
+        if (linked.includes(net)) for (const n of linked) reached.add(n);
       }
     }
     if (!reached.has(connections[source.id + ".b"])) notes.push({

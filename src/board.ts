@@ -3,7 +3,7 @@ import { Id } from "./identity.js";
 
 const Package = Schema.Struct({
   id: Id,
-  kind: Schema.Literals(["leads", "dip"]),
+  kind: Schema.Literals(["leads", "npn", "dip"]),
   holes: Schema.Array(Schema.String),
   pitch: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0))),
 });
@@ -16,6 +16,9 @@ export const BoardLayout = Schema.Struct({
 export type BoardLayout = typeof BoardLayout.Type;
 
 type Trace = { holes: Record<string, string>; pins: Record<string, string> };
+
+const columns = 30;
+const pinNames = { leads: ["a", "b"], npn: ["a", "base", "b"], dip: undefined } as const;
 
 /** Trace metal strips and jumpers only. Component pins attach to nets without joining them. */
 export function traceBoard(input: unknown): Trace {
@@ -32,7 +35,7 @@ export function traceBoard(input: unknown): Trace {
   // Each strip starts with its smallest hole ID as its own representative.
   for (const { id, split } of layout.boards) {
     register(id);
-    for (let x = 1; x <= 30; x++) {
+    for (let x = 1; x <= columns; x++) {
       for (const row of "abcdefghij") {
         links.set(`${id}.${row}${x}`, `${id}.${row <= "e" ? "a" : "f"}${x}`);
       }
@@ -73,12 +76,14 @@ export function traceBoard(input: unknown): Trace {
   for (const part of layout.packages) {
     register(part.id);
     const count = part.holes.length;
-    if (part.kind === "leads" ? count !== 2 : count < 4 || count % 2 !== 0) {
-      const expected = part.kind === "leads" ? "two pins" : "an even number of pins (at least four)";
+    const names = pinNames[part.kind];
+    if (names ? count !== names.length : count < 4 || count % 2 !== 0) {
+      const expected = part.kind === "leads" ? "two pins" : part.kind === "npn"
+        ? "three pins (collector, base, emitter)" : "an even number of pins (at least four)";
       throw new Error(`${part.id} needs ${expected}. Received ${count}.`);
     }
     part.holes.forEach((hole, index) => {
-      const pin = part.id + "." + (part.kind === "leads" ? "ab"[index] : index + 1);
+      const pin = part.id + "." + (names?.[index] ?? index + 1);
       occupy(hole, pin);
       pins.set(pin, net(hole));
     });
@@ -90,16 +95,32 @@ export function traceBoard(input: unknown): Trace {
   return { holes, pins: Object.fromEntries(pins) };
 }
 
-// Convert an already validated terminal hole to grid coordinates. The center
-// gap puts f three pitch units from e, instead of the usual one.
+// The center gap puts f three pitch units from e, instead of the usual one.
+const rows = "abcde  fghij";
 function terminal(hole: string) {
-  const match = /^([^.]+)\.([a-j])(\d+)$/.exec(hole);
-  if (!match) return undefined;
+  const match = /^([^.]+)\.([a-j])([1-9]\d*)$/.exec(hole);
+  if (!match || Number(match[3]) > columns) return undefined;
   const row = match[2]!;
-  return { board: match[1]!, x: Number(match[3]), y: "abcde  fghij".indexOf(row), row };
+  return { board: match[1]!, x: Number(match[3]), y: rows.indexOf(row), row };
+}
+
+/** The inline package has one terminal-strip contact between collector and emitter. */
+export function npnBase(id: string, collector: string, emitter: string): string {
+  const a = terminal(collector), b = terminal(emitter);
+  if (!a || !b || a.board !== b.board || Math.hypot(a.x - b.x, a.y - b.y) !== 2) {
+    throw new Error(`${id} needs three consecutive terminal holes in one row or column. ` +
+      `Leave one hole for the base between the collector (${collector}) and emitter (${emitter}).`);
+  }
+  return `${a.board}.${rows[(a.y + b.y) / 2]}${(a.x + b.x) / 2}`;
 }
 
 function checkFit({ id, kind, holes, pitch }: typeof Package.Type) {
+  if (kind === "npn") {
+    const base = npnBase(id, holes[0]!, holes[2]!);
+    if (holes[1] !== base) throw new Error(`${id}.base at ${holes[1]} must be at ${base}.`);
+    if (pitch !== undefined && pitch !== 1) throw new Error(`${id} needs a pin pitch of 1.`);
+    return;
+  }
   if (kind === "leads") {
     if (pitch === undefined) return;
     const a = terminal(holes[0]!);

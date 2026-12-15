@@ -1,10 +1,10 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Device } from "./circuit.js";
+import { Device, pinsOf } from "./circuit.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 import { Drawing, Point, blank, checkDrawing, path, remove, split } from "./drawing.js";
 
-const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led", "capacitor"]);
+const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led", "capacitor", "diode", "npn"]);
 export type Tool = typeof Tool.Type;
 const Drag = Schema.Struct({ id: Schema.String, start: Point, position: Point, index: Schema.Int });
 const Pending = Schema.Struct({ from: Schema.String, bends: Schema.Array(Point) });
@@ -88,7 +88,7 @@ function commit(m: Sketch, drawing: Drawing, selected: string): Sketch {
 
 function endpoint(m: Sketch, id: string, drawing = m.drawing): Sketch {
   if (!drawing.junctions.some(j => j.id === id) &&
-      !drawing.symbols.some(s => id === s.part.id + ".a" || id === s.part.id + ".b")) {
+      !drawing.symbols.some(s => pinsOf(s.part).includes(id))) {
     return { ...m, notice: "Choose an existing terminal or junction." };
   }
   if (!m.pending) return { ...m, pending: { from: id, bends: [] }, tool: "select", selected: "" };
@@ -105,6 +105,8 @@ export function defaultDevice(kind: Device["kind"], name: (prefix: string) => st
   switch (kind) {
     case "resistor": return { kind, id: name("R"), ohms: 330 };
     case "capacitor": return { kind, id: name("C"), farads: 0.0001, initial: 0 };
+    case "diode": return { kind, id: name("D"), saturation: 1e-12, ideality: 1.5, limit: 0.02 };
+    case "npn": return { kind, id: name("Q"), saturation: 1e-14, beta: 100, reverseBeta: 1, limit: 0.1 };
     case "led": return { kind, id: name("D"), drop: 2 };
     case "source": return { kind, id: name("V"), volts: 5 };
     case "switch": return { kind, id: name("S"), closed: true };

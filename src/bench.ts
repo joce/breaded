@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { traceBoard } from "./board.js";
+import { npnBase, traceBoard } from "./board.js";
 import { Device, edit, emptyCircuit, inspect, type Edit } from "./circuit.js";
 import { Point } from "./drawing.js";
 import { Id } from "./identity.js";
@@ -25,6 +25,15 @@ export const emptyBench = (): Bench => ({ boards: [], parts: [], jumpers: [] });
 
 const boardId = (address: string) => address.slice(0, address.indexOf("."));
 
+export function baseHole({ part, a, b }: Mounted): string {
+  if (part.kind !== "npn") throw new Error(part.id + " has no base.");
+  return npnBase(part.id, a, b);
+}
+
+export function occupiedHoles(item: Mounted): readonly string[] {
+  return item.part.kind === "npn" ? [item.a, baseHole(item), item.b] : [item.a, item.b];
+}
+
 function trace({ boards, parts, jumpers }: Bench) {
   // The tracer checks board and package IDs. Jumpers are also selectable.
   const ids = new Set([...boards.map(board => board.id), ...parts.map(item => item.part.id)]);
@@ -35,9 +44,9 @@ function trace({ boards, parts, jumpers }: Bench) {
   const result = traceBoard({
     boards: boards.map(({ id, split }) => ({ id, split })),
     jumpers: jumpers.map(({ from, to }) => ({ from, to })),
-    packages: parts.map(({ part, a, b }) => ({
-      id: part.id, kind: "leads", holes: [a, b],
-      ...(part.kind === "led" || part.kind === "switch" ? { pitch: 2 } : {}),
+    packages: parts.map(item => ({
+      id: item.part.id, kind: item.part.kind === "npn" ? "npn" : "leads", holes: occupiedHoles(item),
+      ...(item.part.kind === "led" || item.part.kind === "switch" ? { pitch: 2 } : {}),
     })),
   });
   for (const { part, a, b } of parts) {

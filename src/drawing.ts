@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { Device, edit, emptyCircuit, type Circuit, type Edit } from "./circuit.js";
+import { Device, edit, emptyCircuit, pinsOf, type Circuit, type Edit, type Side } from "./circuit.js";
 import { Id } from "./identity.js";
 
 const Hole = Schema.String.check(Schema.isPattern(
@@ -9,7 +9,7 @@ export const Point = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
 export type Point = typeof Point.Type;
 export const SymbolPart = Schema.Struct({
   part: Device,
-  origin: Schema.optionalKey(Schema.Struct({ a: Hole, b: Hole })),
+  origin: Schema.optionalKey(Schema.Struct({ a: Hole, b: Hole, base: Schema.optionalKey(Hole) })),
   at: Point,
   turn: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })),
 });
@@ -40,8 +40,7 @@ export function checkDrawing(input: unknown): Drawing {
   }
   for (const { part } of drawing.symbols) {
     register(part.id);
-    endpoints.add(part.id + ".a");
-    endpoints.add(part.id + ".b");
+    for (const id of pinsOf(part)) endpoints.add(id);
   }
   for (const { id } of drawing.junctions) {
     register(id);
@@ -58,9 +57,10 @@ export function checkDrawing(input: unknown): Drawing {
 }
 
 /** Quarter turns are clockwise in screen coordinates. */
-export function terminal({ at, turn }: SymbolPart, pin: "a" | "b"): Point {
-  const delta = (pin === "a" ? -60 : 60) * (turn < 2 ? 1 : -1);
-  return turn % 2 === 0 ? { x: at.x + delta, y: at.y } : { x: at.x, y: at.y + delta };
+export function terminal({ at, turn }: SymbolPart, pin: Side): Point {
+  const angle = pin === "base" ? (turn + 1) % 4 : turn;
+  const delta = (pin === "b" ? 60 : -60) * (angle < 2 ? 1 : -1);
+  return angle % 2 === 0 ? { x: at.x + delta, y: at.y } : { x: at.x, y: at.y + delta };
 }
 
 export function position(drawing: Drawing, endpoint: string): Point {
@@ -68,7 +68,7 @@ export function position(drawing: Drawing, endpoint: string): Point {
   if (junction) return junction.at;
   const [id, pin] = endpoint.split(".");
   const symbol = drawing.symbols.find(item => item.part.id === id);
-  if (symbol && (pin === "a" || pin === "b")) return terminal(symbol, pin);
+  if (symbol && (pin === "a" || pin === "b" || (pin === "base" && symbol.part.kind === "npn"))) return terminal(symbol, pin);
   throw new Error("Unknown endpoint " + endpoint);
 }
 
@@ -122,7 +122,7 @@ export function compileDrawing(drawing: Drawing): Circuit {
 }
 
 export function remove(drawing: Drawing, id: string): Drawing {
-  const incident = new Set([id, id + ".a", id + ".b"]);
+  const incident = new Set([id, id + ".a", id + ".b", id + ".base"]);
   return {
     symbols: drawing.symbols.filter(item => item.part.id !== id),
     junctions: drawing.junctions.filter(node => node.id !== id),

@@ -1,14 +1,14 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import {
-  Bench, Color, type Jumper, checkBench, emptyBench, holePosition, movePart, removeItem, rotatePart,
+  Bench, Color, type Jumper, checkBench, emptyBench, holePosition, movePart, occupiedHoles, removeItem, rotatePart,
 } from "./bench.js";
 import { Point } from "./drawing.js";
 import { Device } from "./circuit.js";
 import { defaultDevice, unusedId } from "./sketch.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 
-const Tool = Schema.Literals(["select", "pan", "source", "switch", "resistor", "led", "capacitor", "jumper", "move", "from", "to"]);
+const Tool = Schema.Literals(["select", "pan", "source", "switch", "resistor", "led", "capacitor", "diode", "npn", "jumper", "move", "from", "to"]);
 export type Tool = typeof Tool.Type;
 const Drag = Schema.Struct({ id: Schema.String, at: Point, end: Point, index: Schema.Int });
 export const Workbench = Schema.Struct({
@@ -69,7 +69,7 @@ function chooseHole(m: Workbench, address: string): Workbench {
   if (tool === "select" || tool === "pan") return { ...reset(m), contact: address };
   if (tool === "move") return change(m, movePart(bench, selected, address));
   if (tool === "from" || tool === "to") return replaceWire(m, w => ({ ...w, [tool]: address }));
-  if (bench.parts.some(p => p.a === address || p.b === address) ||
+  if (bench.parts.some(p => occupiedHoles(p).includes(address)) ||
       bench.jumpers.some(w => w.from === address || w.to === address)) {
     return { ...m, notice: address + " is occupied. Use a free hole on the same strip." };
   }

@@ -1,5 +1,7 @@
 import type { Html } from "effect/ui/html";
-import { type Bench, type Color, type Jumper, type Mounted, analyzeBench, holePosition, localHole } from "./bench.js";
+import {
+  type Bench, type Color, type Jumper, type Mounted, analyzeBench, baseHole, holePosition, localHole, occupiedHoles,
+} from "./bench.js";
 import { probes } from "./multimeter.js";
 import { microfarads } from "./symbols.js";
 import { boardFace, componentBody } from "./bench-art.js";
@@ -43,14 +45,16 @@ function component(h: H, bench: Bench, item: Mounted, selected: boolean, lit: bo
   const center = { x: a.x + x / 2, y: a.y + y / 2 };
   const label = part.id + (part.kind === "resistor" ? " " + part.ohms + "Ω" :
     part.kind === "capacitor" ? " " + microfarads(part.farads) + "µF" :
+    (part.kind === "diode" || part.kind === "npn") && part.damaged ? " damaged" :
     part.kind === "source" ? " " + part.volts + "V" : "");
   const vertical = Math.abs(y) > Math.abs(x);
-  const labelAt = { x: vertical ? Math.min(label.length * 4 + 17, 54) : 0, y: vertical ? 4 : -17 };
+  const labelAt = { x: vertical ? Math.min(label.length * 4 + 17, 54) : 0,
+    y: vertical ? 4 : part.kind === "npn" && x > 0 ? 17 : -17 };
   const pick = Act.Pick({ id: part.id });
   return h.g.class("mounted").attrs({
     transform: translate(center), role: "button", "aria-label": "Select " + part.id, tabindex: "0",
   }).on("pointerdown", () => pick).on("keydown", e => e.key === "Enter" ? pick : undefined).children(
-    h.g.attr("transform", "rotate(" + angle + ")").children(componentBody(h, part, length, lit, selected)),
+    h.g.attr("transform", "rotate(" + angle + ")").children(componentBody(h, part, length, angle, lit, selected)),
     h.svgText.class("part-tag").attr("transform", translate(labelAt)).children(label),
   );
 }
@@ -83,7 +87,7 @@ export function workSurface(h: H, m: Workbench) {
   const probing = m.hover || m.contact || selected?.from || "";
   const net = holes[probing];
   const contacts = Object.keys(holes);
-  const occupied = new Set([...b.parts.flatMap(p => [p.a, p.b]), ...b.jumpers.flatMap(w => [w.from, w.to])]);
+  const occupied = new Set([...b.parts.flatMap(occupiedHoles), ...b.jumpers.flatMap(w => [w.from, w.to])]);
   const placing = m.tool !== "select" && m.tool !== "pan";
   const pending = m.first && m.hover ? [holePosition(b, m.first), holePosition(b, m.hover)] : [];
   const canvas = h.svg.id("paper").attrs({
@@ -104,7 +108,7 @@ export function workSurface(h: H, m: Workbench) {
         )),
         h.g.attr("pointer-events", m.tool === "select" && !m.meter.picking ? "auto" : "none").children(
           ...b.jumpers.map(w => jumper(h, b, w, holes[w.from] === net)),
-          ...b.parts.map(p => component(h, b, p, p.part.id === m.selected, (report.measurements?.amps[p.part.id] ?? 0) > 0)),
+          ...b.parts.map(p => component(h, b, p, p.part.id === m.selected, (report.measurements?.amps[p.part.id] ?? 0) > 1e-9)),
           ...(selected ? route(b, selected).slice(1, -1).map((p, index) =>
             h.rect.class("bend").attrs({
               transform: translate(p), x: "-6", y: "-6", width: "12", height: "12", rx: "2",
@@ -112,8 +116,10 @@ export function workSurface(h: H, m: Workbench) {
             }).on("pointerdown", drag(selected.id, index), capture)) : []),
         ),
         probes(h, m.meter, id => {
-          const part = b.parts.find(p => id === p.part.id + ".a" || id === p.part.id + ".b");
-          const address = part ? (id.endsWith(".a") ? part.a : part.b) : id;
+          const [owner, pin] = id.split(".");
+          const item = b.parts.find(p => p.part.id === owner);
+          const address = item && (pin === "a" || pin === "b") ? item[pin]
+            : item?.part.kind === "npn" && pin === "base" ? baseHole(item) : id;
           return Object.hasOwn(holes, address) ? holePosition(b, address) : undefined;
         }),
         pending.length ? h.polyline.class("rubber").attr("points", pending.map(p => p.x + "," + p.y).join(" ")) : null,

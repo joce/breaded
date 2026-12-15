@@ -12,6 +12,8 @@ export function microfarads(farads: number) {
 function valueLabel(part: Device, vertical: boolean) {
   switch (part.kind) {
     case "source": return part.volts + " V";
+    case "diode": return part.damaged ? "Open" : "Diode";
+    case "npn": return part.damaged ? "Open" : "NPN";
     case "resistor": return part.ohms + " Ω";
     case "capacitor": {
       const value = microfarads(part.farads);
@@ -27,6 +29,13 @@ function valueLabel(part: Device, vertical: boolean) {
 function artwork<M>(h: Html.H<M>, part: Device, lit: boolean, turn: number) {
   const line = (d: string) => h.path.attr("d", d);
   switch (part.kind) {
+    case "diode":
+      return h.g.children(line("M-60 0H-13M13 0H60M-13 -16L13 0L-13 16ZM13 -16V16"));
+    case "npn":
+      return h.g.children(
+        line("M-60 0H-26L-9 -12M0 -60V-12M-20 -12H20M9 -12L26 0H60"),
+        line("M24 -1L13 -3L19 -11Z").attr("fill", ink),
+      );
     case "source":
       if (part.pulse) return h.g.children(
         line("M-60 0H-19M19 0H60"),
@@ -70,7 +79,8 @@ export function symbolGlyph<M>(
   const vertical = turn % 2 !== 0;
   // Keep both labels upright. On a vertical capacitor they straddle the plates.
   const { offset, nameY, valueY, maxChars } = !vertical
-    ? { offset: 0, nameY: "-31", valueY: "41", maxChars: 12 }
+    ? { offset: 0, nameY: part.kind === "npn" ? (turn === 0 ? "23" : "-34") : "-31",
+      valueY: part.kind === "npn" && turn === 2 ? "-18" : "41", maxChars: 12 }
     : part.kind === "capacitor"
     ? { offset: 26, nameY: "-11", valueY: "20", maxChars: 8 }
     : { offset: 31, nameY: "-4", valueY: "13", maxChars: 6 };
@@ -105,6 +115,8 @@ const icons = {
   junction: "M3 12H29M16 3V21",
   resistor: "M2 12H7L8.5 7L11.5 17L14.5 7L17.5 17L20.5 7L23.5 17L25 12H30",
   capacitor: "M2 12H13M19 12H30M13 4V20M19 4V20",
+  diode: "M2 12H10M22 12H30M10 5L22 12L10 19ZM22 5V19",
+  npn: "M23 2V5L14 10M14 5V19M3 12H14M14 14L23 19V22M18 19H23L21 15",
   source: "M2 12H13M19 12H30M13 4V20M19 8V16M4 6H9M6.5 3.5V8.5M23 6H28",
   switch: "M2 14H8M24 14H30M12 13L22 6M8 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0M20 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
   led: "M2 14H11M21 14H30M11 8L21 14L11 20ZM21 8V20M15 7L20 2M17 2H20V5M23 7L28 2M25 2H28V5",

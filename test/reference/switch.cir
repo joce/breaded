@@ -1,0 +1,19 @@
+Common-emitter NPN switch
+V1 rail 0 DC 5
+V2 in 0 DC 5 PULSE(5 0 5m 1u 1u 4.999m 10m)
+R1 rail out 1k
+R2 in base 10k
+Q1 out base 0 qmodel
+.model qmodel NPN(IS=1e-14 BF=100 BR=1)
+.options temp=27 tnom=27 reltol=1e-7 abstol=1e-14 vntol=1e-9
+.control
+set wr_singlescale
+set numdgt=12
+op
+wrdata dc.dat v(in) v(out) i(v1) v(base) i(v2)
+tran 10u 10m 0 5u
+linearize
+wrdata trace.dat v(in) v(out)
+quit
+.endc
+.end

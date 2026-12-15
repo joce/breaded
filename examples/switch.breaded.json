@@ -1,0 +1,26 @@
+{
+  "kind": "schematic",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "symbols": [
+      {"part": {"kind": "source", "id": "V1", "volts": 5}, "at": {"x": 100, "y": 340}, "turn": 1},
+      {"part": {"kind": "source", "id": "V2", "volts": 5, "pulse": {"low": 0, "period": 0.01, "duty": 0.5}}, "at": {"x": 680, "y": 460}, "turn": 1},
+      {"part": {"kind": "resistor", "id": "R1", "ohms": 1000}, "at": {"x": 340, "y": 200}, "turn": 1},
+      {"part": {"kind": "resistor", "id": "R2", "ohms": 10000}, "at": {"x": 520, "y": 400}, "turn": 2},
+      {"part": {"kind": "npn", "id": "Q1", "saturation": 1e-14, "beta": 100, "reverseBeta": 1, "limit": 0.1}, "at": {"x": 340, "y": 400}, "turn": 1}
+    ],
+    "junctions": [
+      {"id": "J1", "at": {"x": 340, "y": 600}}
+    ],
+    "wires": [
+      {"id": "W1", "from": "V1.a", "to": "R1.a", "bends": [{"x": 100, "y": 80},{"x": 340, "y": 80}]},
+      {"id": "W2", "from": "R1.b", "to": "Q1.a", "bends": []},
+      {"id": "W3", "from": "Q1.b", "to": "J1", "bends": []},
+      {"id": "W4", "from": "V1.b", "to": "J1", "bends": [{"x": 100, "y": 600}]},
+      {"id": "W5", "from": "V2.b", "to": "J1", "bends": [{"x": 680, "y": 600}]},
+      {"id": "W6", "from": "V2.a", "to": "R2.a", "bends": []},
+      {"id": "W7", "from": "R2.b", "to": "Q1.base", "bends": []}
+    ]
+  }
+}

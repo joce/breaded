@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { probes } from "./multimeter.js";
-import { inspect } from "./circuit.js";
+import { inspect, pinsOf, sides } from "./circuit.js";
 import { type Drawing, type Point, compileDrawing, nets, path, position, terminal } from "./drawing.js";
 import { Action, type Sketch, newPart, preview } from "./sketch.js";
 import { symbolGlyph } from "./symbols.js";
@@ -81,8 +81,8 @@ export function paper(h: H, m: Sketch) {
             transform: translate(at), tabindex: "0", role: "button", "aria-label": "Select " + part.id,
           }).on("pointerdown", onPress(part.id), capture)
             .on("keydown", ({ key }) => key === "Enter" || key === " " ? Action.Select({ id: part.id }) : undefined)
-            .children(symbolGlyph(h, part, turn, (report.measurements?.amps[part.id] ?? 0) > 0, m.selected === part.id))),
-        ...d.symbols.flatMap(symbol => (["a", "b"] as const).map(side => {
+            .children(symbolGlyph(h, part, turn, (report.measurements?.amps[part.id] ?? 0) > 1e-9, m.selected === part.id))),
+        ...d.symbols.flatMap(symbol => sides(symbol.part).map(side => {
           const id = symbol.part.id + "." + side;
           return pin(h, m, id, terminal(symbol, side), !!names[id], active(id));
         })),
@@ -93,7 +93,7 @@ export function paper(h: H, m: Sketch) {
             return { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 };
           }
           return d.junctions.find(j => j.id === id)?.at ??
-            (d.symbols.some(s => id === s.part.id + ".a" || id === s.part.id + ".b") ? position(d, id) : undefined);
+            (d.symbols.some(s => pinsOf(s.part).includes(id)) ? position(d, id) : undefined);
         }),
         pending ? h.polyline.class("rubber").attr("points", points([position(d, pending.from), ...pending.bends, cursor])) : null,
         placing ? h.g.attrs({ transform: translate(cursor), opacity: "0.55", "pointer-events": "none" })

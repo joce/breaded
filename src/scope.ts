@@ -65,8 +65,10 @@ function graph(h: H, m: Screen, source: string) {
 }
 
 function display(h: H, circuit: Circuit, m: Screen) {
-  const source = circuit.parts.find(p => p.kind === "source")?.id ?? "";
+  const source = (circuit.parts.find(p => p.kind === "source" && p.pulse) ??
+    circuit.parts.find(p => p.kind === "source"))?.id ?? "";
   const last = m.samples.at(-1);
+  const overloaded = m.samples.find(s => s.overloads?.length);
   const disabled = !!m.error || last?.tick === sweep;
   const btn = (label: string, msg: Control, off = false, style = "") => {
     const button = h.button.class(style).on("click", msg);
@@ -100,6 +102,8 @@ function display(h: H, circuit: Circuit, m: Screen) {
         .children(...circuit.parts.filter(p => p.id !== source).map(p => option(p.id, p.id + " · " + p.kind)))),
     ),
     m.error ? h.div.class("wiring-note").attr("role", "alert").children(m.error) : null,
+    overloaded ? h.div.class("wiring-note").attr("role", "status")
+      .children("Current limit exceeded at " + duration(overloaded.time) + " by " + overloaded.overloads!.join(", ") + ". Check series resistance.") : null,
     last ? h.section.class("scope-screen").children(
       h.div.class("legend").children(
         h.span.children(source + "  " + voltage(last.volts[source])),
@@ -142,7 +146,7 @@ export const Scope = Html.component({
   },
   view: (h, m) => h.div.class("scope-launch").children(
     h.button.on("click", Control.Open()).children("Open oscilloscope"),
-    h.p.children("The meter shows steady DC at the high supply voltage. Use the scope to watch charging over time."),
+    h.p.children("The meter shows steady DC at the high supply level. The scope follows the signal over time."),
     h.dialog.class("scope").modal(m.open).attr("aria-label", "Oscilloscope").on("cancel", Control.Close())
       .children(m.open ? display(h, h.props.circuit, m) : null),
   ),

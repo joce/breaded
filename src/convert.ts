@@ -1,7 +1,8 @@
-import { analyzeBench, type Bench, type Mounted } from "./bench.js";
+import { analyzeBench, baseHole, type Bench, type Mounted } from "./bench.js";
+import { sides, type Side } from "./circuit.js";
 import { terminal, type Drawing, type Node, type SymbolPart, type Wire } from "./drawing.js";
 
-type Contact = { item: Mounted; side: "a" | "b"; pin: string; opposite: string };
+type Contact = { item: Mounted; side: Side; pin: string; opposite: string };
 
 // Walk from the positive lead, entering each part on the pin actually wired
 // to the previous one. Reject branches, open ends and disconnected cycles.
@@ -9,7 +10,7 @@ function series(
   parts: readonly Mounted[], pins: Record<string, string>, groups: Map<string, Contact[]>,
 ) {
   const source = parts.find(item => item.part.kind === "source");
-  if (!source || parts.length < 2) return;
+  if (!source || parts.length < 2 || parts.some(p => p.part.kind === "npn")) return;
   const path: Contact[] = [];
   let end = source.part.id + ".a";
   while (path.length < parts.length) {
@@ -32,7 +33,7 @@ export function fromBoard(bench: Bench): Drawing {
   const groups = new Map<string, Contact[]>();
   for (const item of parts) {
     const id = item.part.id;
-    for (const side of ["a", "b"] as const) {
+    for (const side of sides(item.part)) {
       const pin = id + "." + side;
       const net = pins[pin]!;
       if (!groups.has(net)) groups.set(net, []);
@@ -50,7 +51,8 @@ export function fromBoard(bench: Bench): Drawing {
     return prefix + n;
   }
   function place({ part, a, b }: Mounted, x: number, y: number, turn: number) {
-    const symbol = { part: { ...part }, origin: { a, b }, at: { x, y }, turn };
+    const origin = part.kind === "npn" ? { a, b, base: baseHole({ part, a, b }) } : { a, b };
+    const symbol = { part: { ...part }, origin, at: { x, y }, turn };
     symbols.push(symbol);
     return symbol;
   }
@@ -85,15 +87,16 @@ export function fromBoard(bench: Bench): Drawing {
     // Each pin owns a column and each shared net owns a row. The contacts
     // are already in left-to-right order, so each track segment is drawn once.
     const tracks = [...groups.values()].filter(group => group.length > 1).length;
-    const y = 180 + tracks * 40;
+    const gap = parts.some(item => item.part.kind === "npn") ? 140 : 100;
+    const y = 80 + gap + tracks * 40;
     const row = new Map(parts.map((item, i) => [item, place(item, 120 + i * 200, y, 0)]));
-    let track = y - 100;
+    let track = y - gap;
     for (const [net, group] of groups) {
       const single = group.length === 1;
       let previous: string | undefined;
       for (const { item, side, pin } of group) {
         const { x } = terminal(row.get(item)!, side);
-        const node = single ? junction(x, y - 60, net) : junction(x, track);
+        const node = single ? junction(x, y - (side === "base" ? 100 : 60), net) : junction(x, track);
         connect(pin, node);
         if (previous) connect(previous, node);
         previous = node;

@@ -51,6 +51,11 @@ connects `a7` to the resistor lead in `c7`.
   `pitch` fixes their straight-line distance on one board's terminal strips
   in grid units. Consecutive rows are one unit apart except e and f, which
   are three units apart. Omit pitch for flexible leads such as supply wires.
+- An `npn` package has three consecutive leads at pitch 1. List the
+  collector, base and emitter holes in that order. In **Wire board**,
+  place the collector and emitter two columns apart. Breaded reserves
+  the middle hole for the base. All three legs on one metal strip would
+  short the pins together. See the [transistor exercises](semiconductors.md).
 - A `dip` package has an even number of pins, at least four. List holes
   in pin order (`.1`, `.2`, …) around the gap. With the notch on the left,
   pins start on row e, advance one column at a time, then return on row f.
