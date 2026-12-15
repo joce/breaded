@@ -90,6 +90,15 @@ function housing<M>(h: Html.H<M>, part: Device, lit: boolean) {
         box(-28, 4, 56, 3, "#40200526", 1.5),
       );
     }
+    case "capacitor":
+      // Non-polarized film package with a matching two-plate mark.
+      return h.g.children(
+        box(-16, -9, 32, 19, "#123f71", 5),
+        box(-16, -10, 32, 18, "#2679ba", 5).attr("stroke", "#185890"),
+        box(-14, -9, 28, 3, "#58afe6", 1.5),
+        line("M-11 -8H5", "#b6e6ff", 1),
+        line("M-10 0H-3M3 0H10M-3 -4.5V4.5M3 -4.5V4.5", "#fff", 2),
+      );
     case "source":
       return h.g.children(
         box(-23, -12, 46, 25, "#192e2c", 5),
@@ -137,9 +146,9 @@ export function componentBody<M>(
   const { box, dot, line } = shapes(h);
   const half = length / 2;
   const wire = "M" + -half + " 0H" + half;
-  const width = { resistor: 64, led: 28, source: 46, switch: 32 }[part.kind];
-  const scale = Math.min(1, Math.max(20, length - 8) / width);
-  const height = { resistor: 20, led: 28, source: 26, switch: 22 }[part.kind];
+  const width = { resistor: 64, capacitor: 32, led: 28, source: 46, switch: 32 }[part.kind];
+  const scale = Math.min(1, Math.max(part.kind === "capacitor" ? 14 : 20, length - 8) / width);
+  const height = { resistor: 20, capacitor: 20, led: 28, source: 26, switch: 22 }[part.kind];
   return h.g.attr("stroke", "none").children(
     line(wire, "#1d302f33", 6).attr("transform", "translate(0 2)"),
     line(wire, "#646e73", 5),

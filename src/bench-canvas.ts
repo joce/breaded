@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { type Bench, type Color, type Jumper, type Mounted, analyzeBench, holePosition, localHole } from "./bench.js";
 import { probes } from "./multimeter.js";
+import { microfarads } from "./symbols.js";
 import { boardFace, componentBody } from "./bench-art.js";
 import type { Point } from "./drawing.js";
 import { Act, type Workbench, previewBench, route } from "./workbench.js";
@@ -41,6 +42,7 @@ function component(h: H, bench: Bench, item: Mounted, selected: boolean, lit: bo
   const length = Math.hypot(x, y), angle = Math.atan2(y, x) * 180 / Math.PI;
   const center = { x: a.x + x / 2, y: a.y + y / 2 };
   const label = part.id + (part.kind === "resistor" ? " " + part.ohms + "Ω" :
+    part.kind === "capacitor" ? " " + microfarads(part.farads) + "µF" :
     part.kind === "source" ? " " + part.volts + "V" : "");
   const vertical = Math.abs(y) > Math.abs(x);
   const labelAt = { x: vertical ? Math.min(label.length * 4 + 17, 54) : 0, y: vertical ? 4 : -17 };

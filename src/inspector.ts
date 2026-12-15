@@ -2,22 +2,40 @@ import type { Html } from "effect/ui/html";
 import type { Circuit, Device, Report } from "./circuit.js";
 import { format, instruments, troubleshooting } from "./multimeter.js";
 import { Action, type Sketch } from "./sketch.js";
+import { microfarads } from "./symbols.js";
+import { Scope } from "./scope.js";
+import { readDrawing } from "./portable.js";
+import example from "../examples/rc.breaded.json?raw";
+
+const rc = readDrawing(JSON.parse(example)).data;
 
 type H = Html.H<Action>;
-const labels = { source: "DC supply", led: "LED", resistor: "Resistor", switch: "Switch" };
+const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Switch", capacitor: "Capacitor" };
 
-export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M) {
+export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
   if (part.kind === "switch") {
     return h.div.class("row").children(
       h.strong.children(part.closed ? "Closed" : "Open"),
       h.button.class("primary").on("click", toggle).children(part.closed ? "Open switch" : "Close switch"),
     );
   }
+  const field = (name: string, label: string, value: number, bounds: { min?: string; max?: string } = {}) =>
+    h.label.children(label, h.input.attrs({ name, type: "number", required: "", step: "any", value: String(value), ...bounds }));
+  if (part.kind === "capacitor") {
+    return h.form.class("signal").key(JSON.stringify(part)).on("submit", ({ fields }) => {
+      const farads = Number(fields.capacitance) / 1e6, initial = Number(fields.initial);
+      if (farads > 0 && Number.isFinite(farads) && Number.isFinite(initial)) return configure({ ...part, farads, initial });
+    }).children(
+      field("capacitance", "Capacitance (µF)", microfarads(part.farads), { min: "0.000001", max: "1000000" }),
+      field("initial", "Initial voltage (V, a − b)", part.initial, { min: "-1000", max: "1000" }),
+      h.button.class("primary").attr("type", "submit").children("Apply"),
+    );
+  }
   const [label, value] = part.kind === "source" ? ["Supply voltage (V)", part.volts] as const
     : part.kind === "led" ? ["Forward voltage (V)", part.drop] as const
     : ["Resistance (Ω)", part.ohms] as const;
   // Keep a draft through pointer movements. Remount on selection or committed value change.
-  return h.form.key(part.id + ":" + value).on("submit", ({ fields }) => {
+  const setting = h.form.key(part.id + ":" + value).on("submit", ({ fields }) => {
     if (!fields.setting?.trim()) return;
     const next = Number(fields.setting);
     return Number.isFinite(next) ? set(next) : undefined;
@@ -26,6 +44,27 @@ export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: 
     h.div.class("row").children(
       h.input.attrs({ id: "setting", name: "setting", type: "number", step: "any", value: String(value), required: "" }),
       h.button.class("primary").attr("type", "submit").children("Apply"),
+    ),
+  );
+  if (part.kind !== "source") return setting;
+  const pulse = part.pulse;
+  if (!pulse) return h.div.children(setting,
+    h.button.class("wave").on("click", configure({ ...part, pulse: { low: 0, period: 1, duty: 0.5 } })).children("Use pulse train"));
+  return h.form.class("signal").key(JSON.stringify(part)).on("submit", ({ fields }) => {
+    const volts = Number(fields.high);
+    const low = Number(fields.low), period = Number(fields.period) / 1000, duty = Number(fields.duty) / 100;
+    if (Number.isFinite(volts) && Number.isFinite(low) && Number.isFinite(period) && period > 0 && duty > 0 && duty < 1) {
+      return configure({ ...part, volts, pulse: { low, period, duty } });
+    }
+  }).children(
+    h.p.children("The DC meter uses the high level. To see pulses on the oscilloscope, wire a capacitor and resistor."),
+    field("high", "High voltage (V)", part.volts),
+    field("low", "Low voltage (V)", pulse.low),
+    field("period", "Period (ms)", Number((pulse.period * 1000).toPrecision(12)), { min: "0.000002" }),
+    field("duty", "Time high (%)", Number((pulse.duty * 100).toPrecision(12)), { min: "0.001", max: "99.999" }),
+    h.div.class("row").children(
+      h.button.class("primary").attr("type", "submit").children("Apply pulse"),
+      h.button.attr("type", "button").on("click", configure({ kind: "source", volts: part.volts, id: part.id })).children("Use DC"),
     ),
   );
 }
@@ -72,6 +111,14 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
   const empty = !drawing.symbols.length && !drawing.junctions.length;
   return h.aside.class("inspector").children(
     instruments(h, circuit, report, names, m.meter, m.selected, meter => Action.Meter({ meter })),
+    circuit.parts.some(p => p.kind === "capacitor")
+      ? Scope(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) })
+      : h.details.class("try-rc").children(
+        h.summary.children("Try a charging capacitor"),
+        h.p.children("Watch a capacitor charge and discharge on the oscilloscope." +
+          (empty ? "" : " This replaces your drawing. Undo restores it.")),
+        h.button.on("click", Action.Load({ drawing: rc })).children(empty ? "Load RC example" : "Replace with RC example"),
+      ),
     m.copy ? h.p.children("Independent schematic. Edits leave the breadboard unchanged.") : null,
     !m.saved || m.notice ? h.div.class("wiring-note").attr("role", "alert")
       .children(m.notice || (m.conflict ? "This drawing changed in another tab. Your edits here are unsaved. Reload to see the newer draft."
@@ -83,7 +130,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
         ...drawing.junctions.map(({ id }) => option(id, "Junction")),
         ...drawing.wires.map(({ id, from, to }) => option(id, "Wire · " + from + " to " + to)),
       ),
-    part ? settings(h, part, Action.Toggle(), value => Action.SetValue({ value })) : null,
+    part ? settings(h, part, Action.Toggle(), value => Action.SetValue({ value }), part => Action.Configure({ part })) : null,
     symbol?.origin ? h.div.class("origins").children(
       h.strong.children("Original holes"),
       h.p.children(selected + ".a → " + symbol.origin.a),

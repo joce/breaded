@@ -6,9 +6,13 @@ import { Id } from "./identity.js";
 const Pin = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]{0,63}\.[ab]$/));
 const Net = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_+.\-]{0,95}$/));
 const Positive = Schema.Finite.check(Schema.isGreaterThan(0));
+const Pulse = Schema.Struct({
+  low: Schema.Finite, period: Positive, duty: Positive.check(Schema.isLessThan(1)),
+});
 
 export const Device = Schema.Union([
-  Schema.Struct({ id: Id, kind: Schema.Literal("source"), volts: Schema.Finite }),
+  Schema.Struct({ id: Id, kind: Schema.Literal("source"), volts: Schema.Finite, pulse: Schema.optionalKey(Pulse) }),
+  Schema.Struct({ id: Id, kind: Schema.Literal("capacitor"), farads: Positive, initial: Schema.Finite }),
   Schema.Struct({ id: Id, kind: Schema.Literal("resistor"), ohms: Positive }),
   Schema.Struct({ id: Id, kind: Schema.Literal("switch"), closed: Schema.Boolean }),
   Schema.Struct({ id: Id, kind: Schema.Literal("led"), drop: Positive }),

@@ -4,10 +4,20 @@ import type { Device } from "./circuit.js";
 const accent = "#12725b";
 const ink = "#243b38";
 
-function valueLabel(part: Device) {
+// Hide floating-point noise from the conversion, e.g. 100 µF × 1e-6 and back.
+export function microfarads(farads: number) {
+  return Number((farads * 1e6).toPrecision(15));
+}
+
+function valueLabel(part: Device, vertical: boolean) {
   switch (part.kind) {
     case "source": return part.volts + " V";
     case "resistor": return part.ohms + " Ω";
+    case "capacitor": {
+      const value = microfarads(part.farads);
+      // Leave room for µF even at the ends of the inspector's range.
+      return (vertical && (value < 0.0001 || value >= 1e6) ? value.toExponential() : value) + " µF";
+    }
     case "switch": return part.closed ? "Closed" : "Open";
     case "led": return part.drop + " V";
   }
@@ -18,6 +28,13 @@ function artwork<M>(h: Html.H<M>, part: Device, lit: boolean, turn: number) {
   const line = (d: string) => h.path.attr("d", d);
   switch (part.kind) {
     case "source":
+      if (part.pulse) return h.g.children(
+        line("M-60 0H-19M19 0H60"),
+        h.circle.attr("r", "19"),
+        line("M-12 6H-6V-6H6V6H12").attr("transform", "rotate(" + (-90 * turn) + ")"),
+        line("M-33 -11H-25M-29 -15V-7"),
+        line("M-4 0H4").attr("transform", "translate(29 -11) rotate(" + (-90 * turn) + ")"),
+      );
       return h.g.children(
         line("M-60 0H-6M6 0H60M-6 -18V18M6 -10V10"),
         h.g.attr("stroke-width", "2").children(
@@ -27,6 +44,8 @@ function artwork<M>(h: Html.H<M>, part: Device, lit: boolean, turn: number) {
       );
     case "resistor":
       return line("M-60 0H-30L-25 -12 -15 12 -5 -12 5 12 15 -12 25 12 30 0H60");
+    case "capacitor":
+      return line("M-60 0H-5M5 0H60M-5 -17V17M5 -17V17");
     case "switch":
       return h.g.children(
         line("M-60 0H-20M20 0H60"),
@@ -49,17 +68,21 @@ export function symbolGlyph<M>(
   h: Html.H<M>, part: Device, turn: number, lit: boolean, selected: boolean,
 ) {
   const vertical = turn % 2 !== 0;
-  // Keep both labels upright, clear of the switch lever and light arrows.
-  const x = vertical ? (turn === 1 ? "-31" : "31") : "0";
+  // Keep both labels upright. On a vertical capacitor they straddle the plates.
+  const { offset, nameY, valueY, maxChars } = !vertical
+    ? { offset: 0, nameY: "-31", valueY: "41", maxChars: 12 }
+    : part.kind === "capacitor"
+    ? { offset: 26, nameY: "-11", valueY: "20", maxChars: 8 }
+    : { offset: 31, nameY: "-4", valueY: "13", maxChars: 6 };
+  const x = String(turn === 1 ? -offset : offset);
   const label = (text: string, y: string, color: string) => {
-    const maxChars = vertical ? 6 : 12;
     const visible = text.length > maxChars ? text.slice(0, maxChars - 1) + "…" : text;
     return h.svgText.attrs({
       x, y, fill: color, "text-anchor": "middle", "font-family": "var(--mono)",
       "font-weight": "600", "font-size": vertical ? (visible.length > 5 ? "10" : "12") : "14",
     }).children(visible);
   };
-  const value = vertical ? valueLabel(part).replace(" ", "") : valueLabel(part);
+  const value = valueLabel(part, vertical);
   return h.g.children(
     h.rect.attrs({
       x: "-49", y: "-47", width: "98", height: "94", rx: "10",
@@ -71,8 +94,8 @@ export function symbolGlyph<M>(
       stroke: selected ? accent : ink, "stroke-width": "3",
       "stroke-linecap": "round", "stroke-linejoin": "round",
     }).children(artwork(h, part, lit, turn)),
-    label(part.id, vertical ? "-4" : "-31", selected ? accent : ink),
-    label(value, vertical ? "13" : "41", "#425e57"),
+    label(part.id, nameY, selected ? accent : ink),
+    label(vertical ? value.replace(" ", "") : value, valueY, "#425e57"),
   );
 }
 
@@ -81,6 +104,7 @@ const icons = {
   pan: "M16 2V22M12 6L16 2L20 6M12 18L16 22L20 18M6 12H26M10 8L6 12L10 16M22 8L26 12L22 16",
   junction: "M3 12H29M16 3V21",
   resistor: "M2 12H7L8.5 7L11.5 17L14.5 7L17.5 17L20.5 7L23.5 17L25 12H30",
+  capacitor: "M2 12H13M19 12H30M13 4V20M19 4V20",
   source: "M2 12H13M19 12H30M13 4V20M19 8V16M4 6H9M6.5 3.5V8.5M23 6H28",
   switch: "M2 14H8M24 14H30M12 13L22 6M8 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0M20 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
   led: "M2 14H11M21 14H30M11 8L21 14L11 20ZM21 8V20M15 7L20 2M17 2H20V5M23 7L28 2M25 2H28V5",

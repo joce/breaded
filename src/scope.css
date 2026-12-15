@@ -1,0 +1,43 @@
+.inspector .try-rc summary { color: #156452; cursor: pointer; font-weight: 600 }
+.try-rc p, .scope-launch > p { margin-top: 8px; color: #51645e }
+.inspector .try-rc button, .inspector .scope-launch > button, .inspector .wave {
+  width: 100%; background: #e7f4ed; color: #165c4c; margin-top: 10px;
+}
+.inspector .scope-launch > button { margin: 0 }
+.inspector .try-rc button:hover, .inspector .scope-launch > button:hover, .inspector .wave:hover { background: #d4ebdf }
+.signal { padding-top: 10px }
+.signal p { color: #50665f; margin-bottom: 12px }
+.editor .scope button:disabled { background: #eef1ef; color: #707f77; box-shadow: none }
+.signal input, .sweep-options select { margin-top: 5px }
+.editor .scope { width: min(96vw, 900px); max-height: 95vh; overflow: auto; padding: clamp(14px, 2.4vw, 26px); color: #173d34 }
+.scope h2 { font-size: 21px; margin-right: auto; letter-spacing: -0.6px }
+.scope button:not(.primary) { border-color: #d7e2dd }
+.scope .sweep-options { margin: 18px 0 6px; display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 14px }
+.scope .sweep-options label { min-width: 0 }
+.scope .scope-screen { padding: 16px 14px; border-radius: 13px; color: #b7d8d0; background: #142d2b; font-family: var(--mono) }
+.scope .legend { display: flex; flex-wrap: wrap; gap: 10px 24px; padding: 0 8px 12px }
+.scope .legend span { font-size: 15px; font-weight: 600; white-space: pre-wrap }
+.scope .legend span:first-child { color: #ffbe69 }
+.scope .legend span:nth-child(2) { color: #77f2c7 }
+.scope .legend span:last-child { margin-left: auto }
+.scope-plot { display: block; width: 100%; font: 14px var(--mono); fill: #bad3cc; overflow: visible }
+.cursor-readings { display: grid; gap: 22px; grid-template-columns: 1.2fr 1.2fr 0.8fr; padding: 14px 8px 0; border-top: 1px solid #34514c; margin-top: 10px }
+.cursor-readings label, .cursor-readings div { margin: 0; font: 13px/1.4 var(--mono); min-width: 0 }
+.cursor-readings strong { display: block; color: #92f5d4; font-size: 16px; margin-top: 3px }
+.cursor-readings input[type=range] { padding: 0; accent-color: #76e5c6; cursor: pointer; margin: 8px 0 0 }
+.scope .transport { margin-top: 15px; justify-content: flex-start; gap: 8px }
+.transport button { min-width: 70px }
+.transport span { font: 13px var(--mono); margin-left: auto }
+.editor .scope .scope-help { color: #50665f; margin-bottom: 0 }
+@media (max-width: 1050px) {
+  .editor .toolstrip button { min-width: 50px; padding-inline: 6px }
+}
+@media (min-width: 781px) and (max-width: 900px) {
+  .editor .toolstrip button { min-width: 42px; font-size: 11px; padding-inline: 3px }
+}
+@media (max-width: 600px) {
+  .scope .cursor-readings { grid-template-columns: 1fr 1fr; gap: 10px }
+  .cursor-readings div { grid-column: 1 / 3; display: flex; gap: 12px; align-items: center }
+  .scope .sweep-options { gap: 6px }
+  .scope .legend span { font-size: 13px }
+}

@@ -67,7 +67,7 @@ function keyboard(e: Html.KeyPayload) {
 type H = Html.H<Action>;
 const tools: readonly [Tool, string][] = [
   ["select", "Select"], ["pan", "Pan"], ["source", "Supply"], ["switch", "Switch"],
-  ["resistor", "Resistor"], ["led", "LED"], ["junction", "Junction"],
+  ["resistor", "Resistor"], ["capacitor", "Capacitor"], ["led", "LED"], ["junction", "Junction"],
 ];
 
 function toolbar(h: H, m: Sketch) {
@@ -103,9 +103,11 @@ export const Editor = Html.component({ name: "Schematic", props: Sketch, model: 
     if (action._tag === "View") return $.run(Measure.make({ delta: action.delta }));
     const next = updateSketch($.model, action);
     if (action._tag === "Imported" || action._tag === "Locate") return $.set(next).run(Measure.make({ delta: 0 }));
-    return next.drawing === $.model.drawing || next.recovery ? next : $.set(next).run(SaveDrawing.make({
+    if (next.drawing === $.model.drawing || next.recovery) return next;
+    const save = $.set(next).run(SaveDrawing.make({
       text: JSON.stringify(drawingFile(next.drawing, next.requires)), copy: next.copy, stored: next.stored,
     }));
+    return action._tag === "Load" ? save.run(Measure.make({ delta: 0 })) : save;
   },
   view: (h, m) => {
     const { canvas, circuit, report, names } = paper(h, m);

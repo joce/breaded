@@ -4,10 +4,11 @@ import {
   Bench, Color, type Jumper, checkBench, emptyBench, holePosition, movePart, removeItem, rotatePart,
 } from "./bench.js";
 import { Point } from "./drawing.js";
+import { Device } from "./circuit.js";
 import { defaultDevice, unusedId } from "./sketch.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 
-const Tool = Schema.Literals(["select", "pan", "source", "switch", "resistor", "led", "jumper", "move", "from", "to"]);
+const Tool = Schema.Literals(["select", "pan", "source", "switch", "resistor", "led", "capacitor", "jumper", "move", "from", "to"]);
 export type Tool = typeof Tool.Type;
 const Drag = Schema.Struct({ id: Schema.String, at: Point, end: Point, index: Schema.Int });
 export const Workbench = Schema.Struct({
@@ -27,6 +28,7 @@ export const Act = UiSchema.TaggedEnum({
   Drag: { id: Schema.String, at: Point, index: Schema.Int }, Motion: { point: Point, hover: Schema.String },
   Up: { point: Point }, Clear: {}, Cancel: {}, Rotate: {}, Flip: {}, Split: {}, Delete: {},
   Color: { color: Color }, ResetRoute: {}, Bend: {}, Toggle: {}, Value: { value: Schema.Finite },
+  Configure: { part: Device },
   Undo: {}, Redo: {}, View: { delta: Schema.Finite }, Resize: { delta: Schema.Finite, size: Point },
   Saved: { result: Schema.Literals(["saved", "conflict", "blocked"]), text: Schema.String },
   Files: { open: Schema.Boolean },
@@ -196,11 +198,12 @@ function step(m: Workbench, act: Act): Workbench {
       }
       return mounted && act._tag === "Rotate" ? change(m, rotatePart(b, selected)) : m;
     }
-    case "Flip": case "Toggle": case "Value": {
+    case "Flip": case "Toggle": case "Value": case "Configure": {
       if (!mounted) return m;
       const p = mounted.part;
       if (act._tag === "Value" && act.value <= 0 && p.kind !== "source") return { ...m, notice: "Enter a positive value." };
-      const part = act._tag === "Toggle" && p.kind === "switch" ? { ...p, closed: !p.closed }
+      const part = act._tag === "Configure" && act.part.id === p.id && act.part.kind === p.kind ? act.part
+        : act._tag === "Toggle" && p.kind === "switch" ? { ...p, closed: !p.closed }
         : act._tag === "Value" && p.kind === "source" ? { ...p, volts: act.value }
         : act._tag === "Value" && p.kind === "resistor" ? { ...p, ohms: act.value }
         : act._tag === "Value" && p.kind === "led" ? { ...p, drop: act.value } : p;

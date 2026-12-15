@@ -4,9 +4,10 @@ import { type Analysis, colors } from "./bench-canvas.js";
 import { format, instruments, troubleshooting } from "./multimeter.js";
 import { settings } from "./inspector.js";
 import { Act, type Workbench } from "./workbench.js";
+import { Scope } from "./scope.js";
 
 type H = Html.H<Act>;
-const names = { led: "LED", resistor: "Resistor", source: "Supply", switch: "Switch" };
+const names = { led: "LED", resistor: "Resistor", source: "Supply", switch: "Switch", capacitor: "Capacitor" };
 
 export function benchHint(m: Workbench) {
   if (m.meter.picking) return "Click a hole for the " + m.meter.picking + " lead. Esc cancels.";
@@ -81,6 +82,8 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
   const placing = m.tool !== "select" && m.tool !== "pan";
   return h.aside.class("inspector bench-panel").children(
     instruments(h, analysis.circuit, report, analysis.holes, m.meter, selected, meter => Act.Meter({ meter })),
+    analysis.circuit.parts.some(p => p.kind === "capacitor")
+      ? Scope(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) }) : null,
     h.details.class("first-loop").children(
       h.summary.children("Build First light"),
       h.ol.children(
@@ -107,7 +110,7 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
       h.p.children("Drag the frame to move the board. Deleting it also removes attached parts and wires."),
     ) : null,
     mounted ? h.div.children(
-      settings(h, mounted.part, Act.Toggle(), value => Act.Value({ value })),
+      settings(h, mounted.part, Act.Toggle(), value => Act.Value({ value }), part => Act.Configure({ part })),
       h.p.children("a · " + mounted.a + "     b · " + mounted.b),
       h.div.class("edit-actions").children(button("Move", Act.Tool({ tool: "move" })), button("Rotate", Act.Rotate()), button("Flip", Act.Flip())),
     ) : null,
