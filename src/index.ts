@@ -282,8 +282,9 @@ if (editor === "board") {
   document.title = "My breadboard · Breaded";
   Effect.runFork(Effect.flatMap(restoreBench, initial => Layer.launch(BrowserHost.mount(BenchEditor, initial, container))));
 } else if (editor === "schematic") {
-  document.title = "My schematic · Breaded";
-  Effect.runFork(Effect.flatMap(restoreSketch, initial => Layer.launch(BrowserHost.mount(Editor, initial, container))));
+  const copy = new URLSearchParams(location.search).get("copy") === "board";
+  document.title = copy ? "Board copy · Breaded" : "My schematic · Breaded";
+  Effect.runFork(Effect.flatMap(restoreSketch(copy), initial => Layer.launch(BrowserHost.mount(Editor, initial, container))));
 } else {
   Effect.runFork(Layer.launch(BrowserHost.mount(App, {}, container)));
 }

@@ -29,6 +29,10 @@
 .inspector .meter strong { font-size: 14px; flex-shrink: 0 }
 .inspector .meter > small { display: block; color: #bcdecf; font-size: 12px; margin-top: 7px }
 .inspector .net-pins { margin-top: 5px; font: 14px/1.5 var(--mono) }
+.inspector .origins { background: #f0f6f2; border-radius: 9px; padding: 12px }
+.inspector .origins p { font-family: var(--mono); margin-top: 4px }
+.editor dialog p { margin: 14px 0 18px; line-height: 1.5 }
+.editor dialog .row { flex-wrap: wrap }
 .inspector p { font-size: 13px; line-height: 1.45 }
 .inspector .wiring-note {
   color: #79470d;

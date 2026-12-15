@@ -69,7 +69,10 @@ export function solve(parts: readonly Part[], report?: (warning: Warning) => voi
   if (led) {
     const a = result.volts.get(led.a);
     const b = result.volts.get(led.b);
-    if (a !== undefined && b !== undefined && a - b > led.drop) {
+    // Roundoff at the exact threshold must not turn an open LED into
+    // another ideal voltage constraint in parallel with the supply.
+    const tolerance = 32 * Number.EPSILON * Math.max(Math.abs(a ?? 0), Math.abs(b ?? 0), led.drop);
+    if (a !== undefined && b !== undefined && a - b - led.drop > tolerance) {
       result = analyze([...base, led], source.b);
       // Allow a picoamp of roundoff at the exact rated current.
       if (result.amps.get(led.id)! > 0.02 + 1e-12) {

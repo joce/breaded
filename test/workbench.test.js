@@ -55,6 +55,23 @@ test("component settings, placement errors, moves, rotation and polarity changes
   assert.equal(run(moved, A.Delete()).bench.parts.length, 4);
 });
 
+test("the headless converter produces an editable drawing accepted by the schematic CLI", () => {
+  const simulate = (mode, input) => {
+    const result = spawnSync(process.execPath, ["dist/cli.js", mode, "-"], { input, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const m = build();
+  const drawing = simulate("--convert", JSON.stringify(m.bench));
+  const result = JSON.parse(simulate("--schematic", drawing));
+  assert.equal(result.measurements.amps.D1, current(m));
+  assert.deepEqual(JSON.parse(drawing).symbols.find(s => s.part.id === "R1").origin, { a: "B1.c9", b: "B1.c17" });
+  const prompt = run(m, A.Replace());
+  assert.equal(prompt.replacing, true);
+  assert.equal(run(prompt, A.Cancel()).bench, m.bench);
+  assert.equal(run(prompt, A.CopyError()).replacing, false);
+});
+
 test("auto routes follow board edits while manual bends and jumper colors survive reload", () => {
   const m = run(initialBench(), A.AddBoard(), A.AddBoard(), tool("jumper"),
     A.Color({ color: "blue" }), hole("B1.c1"), hole("B2.b1"));

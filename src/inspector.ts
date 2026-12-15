@@ -102,13 +102,17 @@ function guidance(h: H, m: Sketch, report: Report) {
 
 export function inspector(h: H, m: Sketch, report: Report) {
   const { drawing, selected } = m;
-  const part = drawing.symbols.find(s => s.part.id === selected)?.part;
+  const symbol = drawing.symbols.find(s => s.part.id === selected);
+  const part = symbol?.part;
+  const strip = drawing.junctions.find(j => j.id === selected)?.strip;
   const option = (id: string, name: string) => h.option.attr("value", id).children(id + " · " + name);
   const empty = !drawing.symbols.length && !drawing.junctions.length;
   return h.aside.class("inspector").children(
     h.h2.children("Inspector"),
+    m.copy ? h.p.children("Independent schematic. Edits leave the breadboard unchanged.") : null,
     !m.saved || m.notice ? h.div.class("wiring-note").attr("role", "alert")
-      .children(m.notice || "Unsaved. Keep this tab open until browser storage is available.") : null,
+      .children(m.notice || (m.conflict ? "This drawing changed in another tab. Your edits here are unsaved. Reload to see the newer draft."
+        : "Unsaved. Keep this tab open until browser storage is available.")) : null,
     empty ? null : h.select.attr("aria-label", "Inspect element").value(selected)
       .on("input", ({ value }) => Action.Select({ id: value })).children(
         h.option.attr("value", "").children("Circuit overview"),
@@ -117,6 +121,12 @@ export function inspector(h: H, m: Sketch, report: Report) {
         ...drawing.wires.map(({ id, from, to }) => option(id, "Wire · " + from + " to " + to)),
       ),
     part ? settings(h, part, Action.Toggle(), value => Action.SetValue({ value })) : null,
+    symbol?.origin ? h.div.class("origins").children(
+      h.strong.children("Original holes"),
+      h.p.children(selected + ".a → " + symbol.origin.a),
+      h.p.children(selected + ".b → " + symbol.origin.b),
+    ) : null,
+    strip ? h.p.children("Original strip · " + strip) : null,
     selected ? h.div.class("row edit-actions").children(
       part ? h.button.on("click", Action.Rotate()).children("Rotate 90°")
         : drawing.junctions.some(j => j.id === selected)

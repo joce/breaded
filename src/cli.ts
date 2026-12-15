@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { Effect } from "effect";
 import { traceBoard } from "./board.js";
 import { analyzeBench, checkBench } from "./bench.js";
+import { fromBoard } from "./convert.js";
 import { edit, emptyCircuit, inspect } from "./circuit.js";
 import { checkDrawing, compileDrawing, nets } from "./drawing.js";
 import { defaults, evaluate, parseProject } from "./lesson.js";
@@ -21,6 +22,7 @@ const run = Effect.gen(function* () {
   if (input === undefined) return evaluate(defaults);
   if (mode === "--trace") return yield* attempt(() => traceBoard(JSON.parse(input)));
   if (mode === "--bench") return yield* attempt(() => analyzeBench(checkBench(JSON.parse(input))));
+  if (mode === "--convert") return yield* attempt(() => fromBoard(checkBench(JSON.parse(input))));
   if (mode === "--schematic") return yield* attempt(() => {
     const drawing = checkDrawing(JSON.parse(input));
     const circuit = compileDrawing(drawing);

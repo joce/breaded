@@ -21,6 +21,12 @@ it solves again holding that drop constant. A floating net has no defined
 voltage relative to the reference. Its voltage is omitted and a warning is
 returned. Conflicting ideal constraints can make a solution impossible.
 
+At the exact LED threshold the current is zero. To absorb floating-point
+roundoff, the solver requires the excess voltage to exceed 32 times
+JavaScript's machine epsilon times the largest magnitude of the two pin
+voltages and the forward drop. Generated schematics preserve the source
+part order so the solver processes constraints in the same order.
+
 For a closed loop with a 5 V supply, a 2 V LED and a 330 Ω resistor, the
 resistor sees 3 V. Ohm's law gives `3 V / 330 Ω ≈ 9.09 mA`. Opening the switch
 breaks the path and gives 0 A. Changing the resistor to 100 Ω with the switch
