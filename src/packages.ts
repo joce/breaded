@@ -38,6 +38,8 @@ function logicPins(names: string[], inputs: number): PackagePin[] {
   }));
 }
 const decade = logicPins(["CLK", "RESET", "EN", "CARRY", "GND", "Q3", "Q2", "Q1", "Q0", "VCC"], 3);
+const pair = logicPins(["CLK", "RESET", "EN", "CARRY", "Q0", "Q1", "GND", "Q2", "Q3", "T0", "T1", "T2", "T3", "VCC"], 3);
+export const isPair = (chip: IC["chip"]) => chip === "COUNT60" || chip === "COUNT24";
 const decoder = logicPins(["D0", "D1", "D2", "D3", "NC", "NC", "NC", "GND", "g", "f", "e", "d", "c", "b", "a", "VCC"], 4);
 
 // Kingbright SC56-11EWA / SA56-11EWA numbering on a compact carrier.
@@ -52,6 +54,7 @@ export function packagePins({ chip }: IC): readonly PackagePin[] {
   if (chip === "74LS00") return ls00;
   if (chip === "NE555") return ne555;
   if (chip === "BCD10") return decade;
+  if (isPair(chip)) return pair;
   if (isDecoder(chip)) return decoder;
   if (isDisplay(chip)) return seven;
   const pins = new Map(chip.pins.map(p => [p.number, p]));

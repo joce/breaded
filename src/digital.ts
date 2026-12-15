@@ -1,7 +1,8 @@
 import type { Circuit, Device, Diagnostic, Report } from "./circuit.js";
 import { prepare, type Part, type Reading } from "./dc.js";
 import { nand, simulateLogic, type Drive, type Gate, type Level } from "./logic.js";
-import { isDecoder, isDisplay, ls00Gates, packagePins, type IC } from "./packages.js";
+import { isDecoder, isDisplay, isPair, ls00Gates, packagePins, type IC } from "./packages.js";
+import { pairGates } from "./pair.js";
 import { counterGates } from "./counter.js";
 import { connectDisplays, decoderGates, decoderLimit, illuminated, segmentDrop } from "./segments.js";
 import { compileChip } from "./combinational.js";
@@ -22,6 +23,7 @@ function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
   const pin = (n: number) => part.id + "." + n;
   if (part.chip === "NE555" || isDisplay(part.chip)) return [];
   if (part.chip === "BCD10") return counterGates(part.id, net);
+  if (isPair(part.chip)) return pairGates(part.id, net, part.chip === "COUNT60" ? 60 : 24, part.preset ?? 0);
   if (isDecoder(part.chip)) return decoderGates(part.id, net, part.chip === "BCD-CA");
   if (part.chip !== "74LS00") {
     const behavior = compileChip(part.chip);
@@ -40,7 +42,7 @@ function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
 
 // A closed switch is a wire for logic, including for driver conflicts.
 // Keep the original strip names on the outside for meters and probes.
-function wiring({ parts, connections }: Circuit) {
+export function wiring({ parts, connections }: Circuit) {
   const parent = new Map<string, string>();
   function root(name: string) {
     while (parent.has(name)) name = parent.get(name)!;

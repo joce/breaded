@@ -5,7 +5,7 @@ import { Action, type Sketch } from "./sketch.js";
 import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
 import { Analyzer, pinout } from "./logic-panel.js";
-import { isDisplay, isDecoder, partNumber } from "./packages.js";
+import { isDisplay, isDecoder, isPair, partNumber } from "./packages.js";
 import { readDrawing } from "./portable.js";
 import rc from "../examples/rc.breaded.json?raw";
 import led from "../examples/led.breaded.json?raw";
@@ -30,6 +30,11 @@ const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Sw
   diode: "Diode", npn: "NPN transistor", ic: "74LS00" };
 
 export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
+  if (part.kind === "ic" && isPair(part.chip)) return h.div.class("chip-info").children(
+    h.strong.children("Two-digit counter · 00 to " + (part.chip === "COUNT24" ? "23" : "59")),
+    h.p.children("Connect pin 14 to 5 V and pin 7 to ground. Set RESET low and EN high to count rising edges on CLK."),
+    h.p.children("Q0–Q3 drive the units decoder and T0–T3 drive the tens. Connect CARRY to the next counter’s CLK to advance it on rollover."),
+  );
   if (part.kind === "ic" && part.chip === "BCD10") return h.div.class("chip-info").children(
     h.strong.children("Decade counter · 0 to 9"),
     h.p.children("Power pin 10 with 5 V and ground pin 5. Tie EN high and RESET low. Each rising edge at CLK adds one."),
