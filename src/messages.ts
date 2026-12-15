@@ -1,0 +1,25 @@
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Project } from "./lesson.js";
+
+export const Message = UiSchema.TaggedEnum({
+  SetVoltage: { value: Project.fields.volts },
+  SetResistance: { value: Project.fields.ohms },
+  ToggleSwitch: {},
+  FlipLED: {},
+  ChangeView: { view: Project.fields.view },
+  Reset: {},
+  ToggleGuide: {},
+  SaveResult: { saved: Schema.Boolean },
+  ShowImport: {},
+  ShowExport: {},
+  Download: {},
+  Copy: {},
+  ClipboardResult: { copied: Schema.Boolean },
+  ChoseFile: { file: Schema.instanceOf(File) },
+  FileFailed: {},
+  EditImport: { text: Schema.String },
+  Load: {},
+  Cancel: {},
+});
+export type Message = typeof Message.Type;

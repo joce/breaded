@@ -1,5 +1,29 @@
 # Working on Breaded
 
+Breaded is a browser-based electronics simulator for learners, including
+people who know Boolean logic but have never wired a circuit. Help them
+predict what will happen, measure it and understand why. Explain mistakes
+in terms of the actual components and disclose model simplifications.
+
+The schematic and top-down 2D breadboard share one electrical model.
+Keep simulation independent of rendering so agents can build, run and
+inspect circuits headlessly. Support offline projects and IC libraries.
+The planned conversion runs from breadboard to editable schematic.
+See [product goals](docs/product.md) and [architecture](docs/architecture.md).
+
+## Required stack
+
+- Use Effect (`effect`) for application workflows, services, I/O, resource
+  lifetimes and error handling. Use Effect Schema for validation at data
+  boundaries. Keep pure calculations, including numerical solver loops,
+  as ordinary strict TypeScript functions.
+- Build the interface with Effect UI (`effect/ui` and `effect/ui/html`).
+  Use its component models, messages, updates and views. Run side effects
+  through commands and subscriptions. Keep UI state inspectable with
+  Effect UI DevTools.
+- Get explicit approval before introducing another UI framework, state
+  management library or effect runtime, or bypassing these conventions.
+
 ## Project checks
 
 - Use npm and Node.js 24 or newer. Run `npm ci` for a clean install.
@@ -8,8 +32,7 @@
 - For behavior changes, add or update tests. Run `npm test` on the integrated
   change. It builds the project and runs Node's test runner. Report any
   checks that failed or could not run.
-- Use `greenflame` for annotated screen captures. Run Python scripts with
-  `uv run python`.
+- Run Python scripts with `uv run python`.
 
 ## Coordinating agents
 

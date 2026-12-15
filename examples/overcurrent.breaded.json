@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "volts": 5,
+  "ohms": 100,
+  "closed": true,
+  "reversed": false,
+  "view": "schematic"
+}
