@@ -74,7 +74,22 @@ const decoder = logicPins(["D0", "D1", "D2", "D3", "NC", "NC", "NC", "GND", "g",
 const seven: PackagePin[] = ["e", "d", "COM", "c", "DP", "b", "a", "COM", "f", "g"].map((name, i) => ({
   number: i + 1, name, role: name === "COM" ? "common" : "segment",
 }));
-export const isDisplay = (chip: IC["chip"]) => chip === "SEG7-CC" || chip === "SEG7-CA";
+// Breaded carriers extend the ten contacts of the seven-segment part.
+// Each new stroke has an independent drive. Reserve p for the point.
+function extended(letters: string): PackagePin[] {
+  const pins = [...seven];
+  for (const name of letters) pins.push({ number: pins.length + 1, name, role: "segment" });
+  if (pins.length % 2) pins.push({ number: pins.length + 1, name: "NC", role: "nc" });
+  return pins;
+}
+const displays = { 7: seven, 9: extended("hi"), 14: extended("hijklmn"), 16: extended("hijklmnoq") };
+export type DisplaySize = keyof typeof displays;
+const sizes = { "SEG7-CC": 7, "SEG7-CA": 7, "SEG9-CC": 9, "SEG9-CA": 9,
+  "SEG14-CC": 14, "SEG14-CA": 14, "SEG16-CC": 16, "SEG16-CA": 16 } as const;
+export const isDisplay = (chip: IC["chip"]): chip is keyof typeof sizes =>
+  typeof chip === "string" && Object.hasOwn(sizes, chip);
+export const displaySize = (chip: keyof typeof sizes) => sizes[chip];
+export const commonAnode = (chip: IC["chip"]) => isDisplay(chip) && chip.endsWith("-CA");
 export const isDecoder = (chip: IC["chip"]) => chip === "BCD-CC" || chip === "BCD-CA" || chip === "HEX-CC";
 
 /** Sparse definitions leave unused physical contacts in the package. */
@@ -86,7 +101,7 @@ export function packagePins({ chip }: IC): readonly PackagePin[] {
   if (chip === "BCD10") return decade;
   if (isPair(chip)) return pair;
   if (isDecoder(chip)) return decoder;
-  if (isDisplay(chip)) return seven;
+  if (isDisplay(chip)) return displays[displaySize(chip)];
   const pins = new Map(chip.pins.map(p => [p.number, p]));
   const size = Math.max(4, 2 * Math.ceil(Math.max(...pins.keys()) / 2));
   if (size > 60) throw new Error("Pin number exceeds the board's 60-pin limit.");
@@ -96,13 +111,14 @@ export function packagePins({ chip }: IC): readonly PackagePin[] {
 // Group the bars on the schematic in decoder order. The physical
 // package keeps its original numbering around the two rows.
 const displayLeft = [5, 7, 6, 4, 2, 1, 9, 10];
-export const symbolExtent = (part: IC) => isDisplay(part.chip) ? 160 : packagePins(part).length * 10;
+export const symbolExtent = (part: IC) => isDisplay(part.chip) && displaySize(part.chip) === 7
+  ? 160 : packagePins(part).length * 10;
 export function pinOffset(part: IC, number: number, turn = 0) {
   const total = packagePins(part).length;
   const left = number <= total / 2;
   let x = left ? -100 : 100;
   let y = ((left ? number - 1 : total - number) - (total / 2 - 1) / 2) * 40;
-  if (isDisplay(part.chip)) {
+  if (isDisplay(part.chip) && displaySize(part.chip) === 7) {
     const row = displayLeft.indexOf(number);
     x = row < 0 ? 100 : -100;
     y = row < 0 ? (number === 8 ? -20 : 20) : row * 40 - 140;

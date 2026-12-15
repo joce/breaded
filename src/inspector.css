@@ -112,3 +112,13 @@
   .multimeter > * { grid-column: 1 }
   .multimeter .branch { grid-column: 2; grid-row: 1 / 6; border: 0; border-left: 1px solid #ffffff38; padding: 6px 0 0 18px; margin: 0 }
 }
+.letter-strip {
+  display: flex; gap: 14px; justify-content: space-evenly; flex-wrap: wrap;
+  padding: 12px; margin-bottom: 16px; color: #c9e9df; background: #1a3030; border-radius: 12px;
+}
+.letter-strip > div { display: grid; justify-items: center; gap: 5px; max-width: 100% }
+.inspector .letter-strip small { color: inherit; font: 12px var(--mono); overflow-wrap: anywhere }
+.pin-guide { display: flex; gap: 14px; background: #edf5f0; border-radius: 10px; padding: 10px; margin: 12px 0 }
+.pin-guide > div { display: grid; align-content: center; gap: 5px; font-size: 14px; flex: 1 }
+.pin-guide > svg { flex: none }
+.inspector .pin-guide select { margin: 0; padding: 6px; background: #fff }

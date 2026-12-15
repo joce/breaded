@@ -17,7 +17,7 @@ export type LogicFrame = {
   /** A tri-state pin can read a value on the bus while driving Z itself. */
   drives?: Record<string, Level>;
   memory?: MemorySnapshot;
-  displays?: Record<string, { lit: string; digit: number | null; hex?: string }>;
+  displays?: Record<string, ReturnType<typeof illuminated>>;
 };
 type Supply = Extract<Device, { kind: "source" }> & { a: string; b: string };
 // Roundoff in a divider at exactly 0.8 V or 2 V can move the last bit.

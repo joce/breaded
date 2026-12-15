@@ -43,6 +43,9 @@ Inspect the data wires, try write protection and keep a binary or hex image.
 Run the [8-bit computer](docs/computer.md) across 12 breadboards. Step
 through a program, change its data and trace the carry between two adders.
 
+[Spell TRY with segments](docs/letters.md) on three displays. Preview
+each pin and find the resistor that turns a P into an R.
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run

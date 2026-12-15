@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html";
 import type { Device } from "./circuit.js";
-import { type IC, isDisplay, packagePins, partNumber } from "./packages.js";
-import { sevenSegment } from "./segment-art.js";
+import { type IC, commonAnode, displaySize, isDisplay, packagePins, partNumber } from "./packages.js";
+import { segmentDisplay } from "./segment-art.js";
 
 const accent = "#12725b";
 const red = "#d94740";
@@ -164,7 +164,7 @@ export function dipBody<M>(
   const id = part.id.length > 5 ? part.id.slice(0, 4) + "…" : part.id;
   const display = isDisplay(part.chip);
   const ink = { input: "#e7ece8", output: "#a6e9c8", io: "#d9c1ff", analog: "#ffe0a3", power: "#ffae98", ground: "#a4d3ff",
-    nc: "#9aadae", segment: "#d9dfe1", common: part.chip === "SEG7-CA" ? "#ffae98" : "#a4d3ff" };
+    nc: "#9aadae", segment: "#d9dfe1", common: commonAnode(part.chip) ? "#ffae98" : "#a4d3ff" };
   const max = Math.floor((edge * 2 - 23) / 7.5);
   const full = id + " " + partNumber(part);
   const tag = full.length <= max ? full : max <= id.length + 2 ? id : full.slice(0, max - 1) + "…";
@@ -180,11 +180,11 @@ export function dipBody<M>(
     h.path.attrs({ d: `M${-edge} -6a6 6 0 0 1 0 12`, fill: "#0f1519", stroke: "#565f64" }),
     dot(4 - half, 2.8, "#ffda85").attr("cy", display ? "13" : "4"),
     display ? h.g.children(
-      h.g.attr("transform", "scale(.44)").children(sevenSegment(h, segments)),
+      h.g.attr("transform", "scale(.44)").children(segmentDisplay(h, displaySize(part.chip), segments)),
       h.svgText.attrs({ transform: `translate(-29 0) rotate(${-angle})`, y: "4", "font-size": "11", fill: "#fff9e9" })
         .children(id.length > 3 ? id.slice(0, 2) + "…" : id),
       h.svgText.attrs({ transform: `translate(29 0) rotate(${-angle})`, y: "4", "font-size": "11", fill: ink.common })
-        .children(part.chip === "SEG7-CA" ? "CA" : "CC"),
+        .children(commonAnode(part.chip) ? "CA" : "CC"),
     ) : h.svgText.attrs({
       transform: angle > 90 || angle < 0 ? "rotate(180)" : "rotate(0)",
       y: "4", "font-size": "12.5", fill: "#fff9e9",

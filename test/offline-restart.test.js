@@ -10,18 +10,24 @@ import { promisify } from "node:util";
 // Runs in the test page around the production iframe. Use real frame
 // timestamps here. The virtual clock is only for the later restart check.
 async function exerciseComputer(boardIds) {
-  await navigator.serviceWorker.ready;
-  await fetch("/active", { method: "POST" });
   const iframe = document.querySelector("iframe");
-  iframe.src = "/?editor=board";
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
-  async function until(check, description) {
+  async function until(check, description, limit = 5000) {
     const start = performance.now();
     while (!check()) {
-      if (performance.now() - start > 5000) throw new Error("Timed out waiting for " + description);
+      if (performance.now() - start > limit) throw new Error("Timed out waiting for " + description);
       await nextFrame();
     }
   }
+  // Observe the app that actually requested installation. The outer test
+  // page can start waiting for a registration before the iframe even exists.
+  await until(() => {
+    const status = iframe.contentDocument?.querySelector(".offline")?.textContent;
+    if (status === "Online only") throw new Error("The app could not install the offline cache");
+    return status === "Offline ready" && iframe.contentWindow.navigator.serviceWorker.controller;
+  }, "the production app to confirm service worker activation", 12000);
+  await fetch("/active", { method: "POST" });
+  iframe.src = "/?editor=board";
   const chooser = 'select[aria-label="Example board"]';
   await until(() => iframe.contentDocument?.querySelector(chooser), "offline board editor");
   if (!iframe.contentWindow.navigator.serviceWorker.controller) throw new Error("Board opened outside worker scope");
@@ -57,6 +63,16 @@ async function exerciseComputer(boardIds) {
   const step = await measure("Step instruction", () => panel()?.innerText.includes("Step 1"));
   const halt = await measure("Run to halt", () => panel()?.innerText.includes("Halted") &&
     panel().querySelector('[aria-label="Displays 2A"]'));
+  const nextProject = doc.querySelector(chooser);
+  const letters = [...nextProject.options].find(o => o.textContent === "Spell TRY with segments");
+  if (!letters) throw new Error("Missing letter display example");
+  nextProject.closest("details").open = true;
+  nextProject.value = letters.value;
+  nextProject.form.querySelector('button[type="submit"]').click();
+  await until(() => {
+    const strip = doc.querySelector('[aria-label="Live segments"]');
+    return strip && [...strip.querySelectorAll("small")].map(n => n.textContent).join(" ") === "T · 9 R · 14 Y · 16";
+  }, "three ordered display carriers in the offline editor");
   return { load, step, halt };
 }
 
@@ -87,7 +103,8 @@ if (process.env.GITHUB_ACTIONS === "true" && process.platform === "linux") {
       response.setHeader("Cache-Control", "no-store");
       const path = new URL(request.url, "http://localhost").pathname;
       if (path === "/install") {
-        response.setHeader("Content-Type", "text/html");
+        // The inlined test compares the actual UTF-8 display labels, including ·.
+        response.setHeader("Content-Type", "text/html; charset=utf-8");
         return response.end(`<!doctype html>
           <iframe src="/" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe><img src="/gate">
           <script>
@@ -126,8 +143,8 @@ if (process.env.GITHUB_ACTIONS === "true" && process.platform === "linux") {
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     const origin = "http://127.0.0.1:" + server.address().port;
     await chrome(origin + "/install", "--window-size=1440,960");
+    assert.ok(timings && !timings.error, timings?.error ?? (activated ? "Missing offline results" : "Activation did not complete"));
     assert.equal(activated, true);
-    assert.ok(timings && !timings.error, timings?.error ?? "Missing offline computer results");
     for (const key of ["load", "step", "halt"]) assert.ok(timings[key] > 0);
     t.diagnostic(`Offline computer, ${boardIds.length} boards visible. Load ${timings.load} ms, step ${timings.step} ms, run to halt ${timings.halt} ms.`);
     server.closeAllConnections();
