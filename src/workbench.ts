@@ -13,6 +13,7 @@ const Tool = Schema.Literals(["select", "pan", "source", "switch", "resistor", "
 export type Tool = typeof Tool.Type;
 const Drag = Schema.Struct({ id: Schema.String, at: Point, end: Point, index: Schema.Int });
 export const Workbench = Schema.Struct({
+  instruction: Schema.Int,
   play: Playback,
   meter: Meter,
   bench: Bench, past: Schema.Array(Bench), future: Schema.Array(Bench),
@@ -26,6 +27,7 @@ export const Workbench = Schema.Struct({
 });
 export type Workbench = typeof Workbench.Type;
 export const Act = UiSchema.TaggedEnum({
+  Instruction: { step: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 16 })) },
   Control: { request: Transport },
   ClockAt: { request: Schema.Union([Transport, Schema.Literal("tick")]), now: Schema.Int },
   ClockStep: {}, ClockSet: { value: Schema.String },
@@ -48,7 +50,7 @@ export type Act = typeof Act.Type;
 
 export function initialBench(bench = emptyBench()): Workbench {
   return {
-    play: stopped(),
+    play: stopped(), instruction: 0,
     bench, past: [], future: [], selected: "", tool: "select", resume: "select", first: "", hover: "", contact: "",
     color: "green", drag: null, offset: { x: 0, y: 0 }, zoom: 1, notice: "", saved: true, replacing: false, hasCopy: false,
     filing: false, requires: [], stored: null, conflict: false, recovery: false, meter: idleMeter(), custom: null,
@@ -81,7 +83,14 @@ function chooseHole(m: Workbench, address: string): Workbench {
   if (tool === "from" || tool === "to") return replaceWire(m, w => ({ ...w, [tool]: address }));
   if (tool === "ic") {
     const chip = m.custom ?? "74LS00";
-    const item = mountDip({ kind: "ic", id: idFor(bench)("U"), chip }, address);
+    // Replacing a just-removed package at the same pin 1 can retain its
+    // probe name. Never copy the old chip's image or its internal state.
+    const previous = m.past.at(-1);
+    const removed = previous?.parts.find(p => p.a === address && p.part.kind === "ic" && p.part.chip === chip);
+    const reuse = removed && previous?.parts.length === bench.parts.length + 1 &&
+      ![...bench.boards, ...bench.jumpers, ...bench.parts.map(p => p.part)].some(p => p.id === removed.part.id);
+    const id = reuse ? removed.part.id : idFor(bench)("U");
+    const item = mountDip({ kind: "ic", id, chip }, address);
     return change(m, { ...bench, parts: [...bench.parts, item] }, item.part.id);
   }
   if (bench.parts.some(p => occupiedHoles(p).includes(address)) ||
@@ -155,6 +164,7 @@ function step(m: Workbench, act: Act): Workbench {
   const board = b.boards.find(item => item.id === selected);
   const mounted = b.parts.find(p => p.part.id === selected);
   switch (act._tag) {
+    case "Instruction": return { ...m, instruction: act.step };
     case "Control": return m; // The editor timestamps the request with a command.
     case "ClockAt": {
       if (m.filing || m.replacing || (act.request === "tick" && m.play.last === null)) return m;
@@ -267,7 +277,7 @@ export function updateBench(m: Workbench, act: Act): Workbench {
   try {
     const next = step(m, act);
     if (act._tag !== "ClockAt" && act._tag !== "ClockStep" && next.bench !== m.bench) {
-      return { ...next, play: stopped(next.play.rate) };
+      return { ...next, instruction: 0, play: stopped(next.play.rate) };
     }
     if (next.play.last !== null && (next.filing || next.replacing || !next.saved)) {
       return { ...next, play: { ...next.play, last: null } };

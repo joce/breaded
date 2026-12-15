@@ -19,7 +19,7 @@ export type Gate = {
   fall: number;
 };
 export type Drive = { time: number; pin: string; net: string; value: Level; weak?: boolean };
-export type Frame = { time: number; levels: Record<string, Level>; drivers: Record<string, Level> };
+export type Frame = { time: number; levels: Record<string, Level>; drivers: Record<string, Level>; memory?: MemorySnapshot };
 export type LogicWarning = { code: "Contention" | "Unstable"; net: string; message: string; time: number };
 
 export function nand(inputs: readonly Level[]): Level {
@@ -155,7 +155,7 @@ function oscillatingGate(gates: readonly Gate[], cycle: Frame[]) {
 
 /** Times are integer ns, inclusive of until. Gate evaluators must be pure.
  * Commit one simultaneous batch before resolving nets and evaluating gates. */
-export function simulateLogic(gates: readonly Gate[], drives: readonly Drive[], until: number): {
+export function simulateLogic(gates: readonly Gate[], drives: readonly Drive[], until: number, watch?: string): {
   frames: Frame[]; warnings: LogicWarning[];
   memories?: Record<string, MemorySnapshot>;
 } {
@@ -163,6 +163,7 @@ export function simulateLogic(gates: readonly Gate[], drives: readonly Drive[], 
   gates = [...gates].sort(byPin);
   drives = [...drives].sort((a, b) => a.time - b.time || byPin(a, b));
   const { pins, nodes, drivers, cells } = prepare(gates, drives);
+  const target = watch && gates.find(g => g.cell?.snapshot && g.pin.startsWith(watch + "."))?.cell;
   const frames: Frame[] = [];
   const warnings: LogicWarning[] = [];
   const contention = new Map<string, string>();
@@ -220,6 +221,10 @@ export function simulateLogic(gates: readonly Gate[], drives: readonly Drive[], 
     // state lives in this run so reusing a circuit cannot resume a trace.
     for (const [cell, memory] of cells) {
       memory.state = cell.sample(memory.state, memory.inputs.map(net => levels[net]!));
+      if (cell === target && cell.snapshot) {
+        const { image, invalid } = cell.snapshot(memory.state);
+        frames.at(-1)!.memory = { image, invalid };
+      }
     }
 
     // Inertial delay: one pending transition per output, never postponed

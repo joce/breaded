@@ -40,6 +40,9 @@ compare the bus with the signal each chip is driving.
 [Copy a byte into RAM](docs/memory.md) from a programmable EEPROM.
 Inspect the data wires, try write protection and keep a binary or hex image.
 
+Run the [8-bit computer](docs/computer.md) across 12 breadboards. Step
+through a program, change its data and trace the carry between two adders.
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run

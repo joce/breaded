@@ -1,6 +1,6 @@
 import type { Circuit, Device, Diagnostic, Report } from "./circuit.js";
 import { prepare, type Part, type Reading } from "./dc.js";
-import { nand, simulateLogic, type Drive, type Gate, type Level } from "./logic.js";
+import { nand, simulateLogic, type Drive, type Gate, type Level, type MemorySnapshot } from "./logic.js";
 import { isDataPart, isDecoder, isDisplay, isPair, ls00Gates, packagePins, type IC } from "./packages.js";
 import { dataGates } from "./ls-data.js";
 import { isMemory, memoryGates } from "./memory.js";
@@ -16,7 +16,8 @@ export type LogicFrame = {
   pins: Record<string, Level>;
   /** A tri-state pin can read a value on the bus while driving Z itself. */
   drives?: Record<string, Level>;
-  displays?: Record<string, { lit: string; digit: number | null }>;
+  memory?: MemorySnapshot;
+  displays?: Record<string, { lit: string; digit: number | null; hex?: string }>;
 };
 type Supply = Extract<Device, { kind: "source" }> & { a: string; b: string };
 // Roundoff in a divider at exactly 0.8 V or 2 V can move the last bit.
@@ -30,7 +31,7 @@ function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
   if (isMemory(part.chip)) return memoryGates(part.id, part.chip, net, part.image);
   if (part.chip === "BCD10") return counterGates(part.id, net);
   if (isPair(part.chip)) return pairGates(part.id, net, part.chip === "COUNT60" ? 60 : 24, part.preset ?? 0, part.carry);
-  if (isDecoder(part.chip)) return decoderGates(part.id, net, part.chip === "BCD-CA");
+  if (isDecoder(part.chip)) return decoderGates(part.id, net, part.chip === "BCD-CA", part.chip === "HEX-CC");
   if (part.chip !== "74LS00") {
     const behavior = compileChip(part.chip);
     const inputs = behavior.inputs.map(n => net(pin(n)));
@@ -104,7 +105,7 @@ function compile(circuit: Circuit) {
   const clocks: Oscillator[] = [];
   const unpowered = new Set<string>();
   const terminals = chips.flatMap(chip => {
-    return packagePins(chip).map(p => ({ ...p, pin: chip.id + "." + p.number, part: chip.id, memory: isMemory(chip.chip) }));
+    return packagePins(chip).map(p => ({ ...p, pin: chip.id + "." + p.number, part: chip.id, chip: chip.chip }));
   });
   const components = [...supplies, ...resistors, ...capacitors, ...(led ? [led] : [])];
   const displays = connectDisplays(chips, net, components, ground, diagnostics);
@@ -164,8 +165,11 @@ function compile(circuit: Circuit) {
 type Network = ReturnType<typeof compile>;
 
 function listening(p: Network["terminals"][number], pins: LogicFrame["pins"], previous?: LogicFrame["pins"]) {
+  // A disabled register can share an idle bus without sampling its data.
+  if (p.chip === "74LS173A" && p.number >= 11 && p.number <= 14 &&
+      [9, 10, 15].some(n => pins[p.part + "." + n] === "1")) return false;
   if (p.role !== "io") return p.role === "input";
-  if (p.memory) return pins[p.part + ".9"] === "0" && pins[p.part + ".10"] === "1" &&
+  if (isMemory(p.chip)) return pins[p.part + ".9"] === "0" && pins[p.part + ".10"] === "1" &&
     pins[p.part + ".21"] === "0" && (pins[p.part + ".11"] === "0" ||
       (pins[p.part + ".11"] === "1" && previous?.[p.part + ".11"] === "0"));
   // Only the receiving side of an enabled 74LS245 needs a defined level.
@@ -274,10 +278,10 @@ function inputs(n: Network, until: number, dc: boolean, manual?: Manual) {
   return drives;
 }
 
-function run(n: Network, until: number, dc: boolean, manual?: Manual) {
+function run(n: Network, until: number, dc: boolean, manual?: Manual, watch?: string) {
   if (!Number.isSafeInteger(until) || until < 0) throw new Error("Use a nonnegative whole number of nanoseconds.");
   const { net, gates, terminals, diagnostics } = n;
-  const result = simulateLogic(gates, inputs(n, until, dc, manual), until);
+  const result = simulateLogic(gates, inputs(n, until, dc, manual), until, watch);
   for (const [part, snapshot] of Object.entries(result.memories ?? {})) {
     if (snapshot.invalid) diagnostics.push({ code: "Indeterminate", part, pin: part + ".11",
       message: part + " skipped a write. Drive every address and data bit before /WE rises." });
@@ -297,12 +301,13 @@ function run(n: Network, until: number, dc: boolean, manual?: Manual) {
         message: pin + " drives a supply rail. Disable its output or disconnect it from the rail." });
     }
   }
-  const frames = result.frames.map(({ time, levels, drivers }): LogicFrame => {
+  const frames = result.frames.map(({ time, levels, drivers, memory }): LogicFrame => {
     const pins = Object.fromEntries(digital.map(p => {
       const name = net(p.pin);
       return [p.pin, Object.hasOwn(levels, name) ? levels[name]! : "Z"] as const;
     }));
     const frame: LogicFrame = { time, pins };
+    if (memory) frame.memory = memory;
     if (ports.length) frame.drives = Object.fromEntries(ports.map(({ pin }) => [pin, drivers[pin]!]));
     if (n.displays.length) frame.displays = Object.fromEntries(n.displays.map(screen =>
       [screen.id, illuminated(screen, levels, pins, dc ? 0 : time)]));
@@ -323,10 +328,10 @@ function run(n: Network, until: number, dc: boolean, manual?: Manual) {
   return { frames, diagnostics, levels: result.frames.at(-1)!.levels, memories: result.memories };
 }
 
-export function logicTrace(circuit: Circuit, until: number, manual?: Manual) {
+export function logicTrace(circuit: Circuit, until: number, manual?: Manual, watch?: string) {
   const n = compile(circuit);
   if (!n.terminals.length) throw new Error("Place an IC to trace logic.");
-  const { frames, diagnostics, memories } = run(n, until, false, manual);
+  const { frames, diagnostics, memories } = run(n, until, false, manual, watch);
   return { unit: "ns", until, frames, diagnostics, timers: n.clocks.map(o => o.timer), ...(memories && { memories }) };
 }
 

@@ -3,6 +3,7 @@ import {
   type Bench, type Color, type Jumper, type Mounted, analyzeBench, holePosition, localHole, occupiedHoles,
 } from "./bench.js";
 import { pinsOf } from "./circuit.js";
+import { computerRun, isComputer, maxSteps } from "./computer.js";
 import { probes } from "./multimeter.js";
 import { microfarads } from "./symbols.js";
 import { boardFace, componentBody, dipBody } from "./bench-art.js";
@@ -10,7 +11,28 @@ import type { Point } from "./drawing.js";
 import { Act, type Workbench, previewBench, route } from "./workbench.js";
 
 type H = Html.H<Act>;
-export type Analysis = ReturnType<typeof analyzeBench>;
+export type Analysis = ReturnType<typeof analyzeBench> & {
+  computer?: ReturnType<typeof computerRun> | string;
+};
+
+// Workbench edits replace the immutable bench. Moving across the 4,800
+// sockets or seeking another instruction can reuse the exact same run.
+const cache = new WeakMap<Bench, Analysis>();
+export function boardAnalysis({ bench, instruction }: Workbench): Analysis {
+  let result = cache.get(bench);
+  if (!result) {
+    result = analyzeBench(bench);
+    if (isComputer(result.circuit)) {
+      try { result.computer = computerRun(result.circuit, maxSteps); }
+      catch (error) { result.computer = error instanceof Error ? error.message : "Check computer wiring."; }
+    }
+    cache.set(bench, result);
+  }
+  const run = result.computer;
+  if (!run || typeof run === "string") return result;
+  const logic = run.samples[Math.min(instruction, run.samples.length - 1)]!;
+  return { ...result, report: { ...result.report, logic } };
+}
 export const colors: Record<Color, string> = {
   red: "#cc3835", blue: "#266ac5", green: "#168256", yellow: "#ebad16", black: "#313c45", violet: "#8856b6",
 };
@@ -101,7 +123,7 @@ function jumper(h: H, b: Bench, wire: Jumper, linked: boolean) {
 
 export function workSurface(h: H, m: Workbench) {
   const { bench: b, offset } = previewBench(m);
-  const analysis = analyzeBench(m.bench);
+  const analysis = boardAnalysis(m);
   const { holes, report } = analysis;
   const selected = b.jumpers.find(w => w.id === m.selected);
   const probing = m.hover || m.contact || selected?.from || "";

@@ -7,10 +7,63 @@ import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 
+// Runs in the test page around the production iframe. Use real frame
+// timestamps here. The virtual clock is only for the later restart check.
+async function exerciseComputer(boardIds) {
+  await navigator.serviceWorker.ready;
+  await fetch("/active", { method: "POST" });
+  const iframe = document.querySelector("iframe");
+  iframe.src = "/?editor=board";
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  async function until(check, description) {
+    const start = performance.now();
+    while (!check()) {
+      if (performance.now() - start > 5000) throw new Error("Timed out waiting for " + description);
+      await nextFrame();
+    }
+  }
+  const chooser = 'select[aria-label="Example board"]';
+  await until(() => iframe.contentDocument?.querySelector(chooser), "offline board editor");
+  if (!iframe.contentWindow.navigator.serviceWorker.controller) throw new Error("Board opened outside worker scope");
+  const doc = iframe.contentDocument;
+  const panel = () => doc.querySelector('section[aria-label="8-bit computer"]');
+  const fits = () => {
+    const paper = doc.getElementById("paper").getBoundingClientRect();
+    const top = doc.querySelector(".toolstrip").getBoundingClientRect().bottom;
+    const bottom = doc.querySelector(".paper-footer").getBoundingClientRect().top;
+    return boardIds.every(id => {
+      const box = doc.querySelector('#paper [aria-label="Move ' + id + '"]')?.getBoundingClientRect();
+      return box?.width > 0 && box.height > 0 && box.top >= top && box.bottom <= bottom &&
+        box.left >= paper.left && box.right <= paper.right;
+    });
+  };
+  async function measure(label, rendered) {
+    const button = [...doc.querySelectorAll("button")].find(b => b.textContent.trim() === label);
+    if (!button || button.disabled) throw new Error("Unavailable button " + label);
+    const start = performance.now();
+    button.click();
+    await until(() => rendered() && fits(), label + " with all boards visible");
+    // Allow a paint between the two callbacks after the new DOM is ready.
+    await nextFrame();
+    await nextFrame();
+    return Math.round(performance.now() - start);
+  }
+  const select = doc.querySelector(chooser);
+  select.closest("details").open = true;
+  const option = [...select.options].find(o => o.textContent === "8-bit computer");
+  if (!option) throw new Error("Missing 8-bit computer example");
+  select.value = option.value;
+  const load = await measure("Load example", panel);
+  const step = await measure("Step instruction", () => panel()?.innerText.includes("Step 1"));
+  const halt = await measure("Run to halt", () => panel()?.innerText.includes("Halted") &&
+    panel().querySelector('[aria-label="Displays 2A"]'));
+  return { load, step, halt };
+}
+
 // The GitHub Ubuntu runner includes Chrome. Use an isolated profile so this
 // check never needs to stop or modify a developer's running browser.
 if (process.env.GITHUB_ACTIONS === "true" && process.platform === "linux") {
-  test("the production site survives a full Chrome restart with the origin offline", { timeout: 60000 }, async t => {
+  test("the offline site runs the 8-bit computer and survives a full Chrome restart", { timeout: 60000 }, async t => {
     const profile = await mkdtemp(join(tmpdir(), "breaded-ci-"));
     t.after(() => rm(profile, { recursive: true, force: true, maxRetries: 3 }));
     const web = new URL("../dist/web/", import.meta.url);
@@ -22,30 +75,44 @@ if (process.env.GITHUB_ACTIONS === "true" && process.platform === "linux") {
       return result.stdout;
     };
 
-    // Hold the outer document's load event until the real app inside its
-    // iframe has activated the service worker. The cached shell is unmodified.
+    // Keep Chrome's DOM dump waiting for the in-page test to finish.
+    // The installed app, cached shell and service worker are unmodified.
+    const project = JSON.parse(await readFile(new URL("../examples/computer-board.breaded.json", import.meta.url)));
+    const boardIds = project.data.boards.map(board => board.id);
+    assert.ok(boardIds.length > 1);
     let activated = false;
+    let timings;
     let release;
     const server = createServer(async (request, response) => {
       response.setHeader("Cache-Control", "no-store");
       const path = new URL(request.url, "http://localhost").pathname;
       if (path === "/install") {
         response.setHeader("Content-Type", "text/html");
-        return response.end(`<!doctype html><iframe src="/"></iframe><img src="/gate">
+        return response.end(`<!doctype html>
+          <iframe src="/" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe><img src="/gate">
           <script>
-          navigator.serviceWorker.ready.then(() => fetch("/active", {method:"POST"}))
+          (${exerciseComputer})(${JSON.stringify(boardIds)})
+            .catch(error => ({error: String(error)}))
+            .then(result => fetch("/done?result=" + encodeURIComponent(JSON.stringify(result)), {method:"POST"}))
           </script>`);
       }
       if (path === "/gate") {
-        if (activated) return response.end();
+        if (timings) return response.end();
         release = () => response.end();
         return;
       }
       if (path === "/active") {
         activated = true;
+        return response.end();
+      }
+      if (path === "/done") {
+        timings = JSON.parse(new URL(request.url, "http://localhost").searchParams.get("result"));
         response.end();
         return release?.();
       }
+      // After installation only the CI endpoints work. A cache miss on
+      // the new editor navigation or any asset is a real network error.
+      if (activated) return request.socket.destroy();
       const asset = new URL(path === "/" ? "index.html" : "." + path, web);
       if (!asset.href.startsWith(web.href)) return response.writeHead(404).end();
       try {
@@ -58,8 +125,11 @@ if (process.env.GITHUB_ACTIONS === "true" && process.platform === "linux") {
     t.after(() => { server.closeAllConnections(); server.close(); });
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     const origin = "http://127.0.0.1:" + server.address().port;
-    await chrome(origin + "/install");
+    await chrome(origin + "/install", "--window-size=1440,960");
     assert.equal(activated, true);
+    assert.ok(timings && !timings.error, timings?.error ?? "Missing offline computer results");
+    for (const key of ["load", "step", "halt"]) assert.ok(timings[key] > 0);
+    t.diagnostic(`Offline computer, ${boardIds.length} boards visible. Load ${timings.load} ms, step ${timings.step} ms, run to halt ${timings.halt} ms.`);
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
 

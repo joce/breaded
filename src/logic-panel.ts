@@ -292,7 +292,7 @@ function display(h: H, circuit: Circuit, state: State) {
         screens.length ? h.div.class("display-row").attr("aria-live", "polite").children(
           ...screens.map(([id, s]) => h.div.class("display-reading").children(
             h.svg.attrs({ viewBox: "-32 -48 64 96", width: "46", height: "69" }).children(sevenSegment(h, s.lit)),
-            h.div.children(h.strong.children(id + " · " + (s.digit ?? (s.lit ? "Partial" : "Blank"))),
+            h.div.children(h.strong.children(id + " · " + (s.hex ?? s.digit ?? (s.lit ? "Partial" : "Blank"))),
               h.div.children(s.lit || "All off")),
           )),
           step("Next digit", nextDigit),

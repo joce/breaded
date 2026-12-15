@@ -15,6 +15,7 @@ import { simulate } from "./transient.js";
 import { logicTrace } from "./digital.js";
 import { capture, Edge } from "./bus.js";
 import { programMemory } from "./memory-cli.js";
+import { computerTrace } from "./computer.js";
 import { checkLibrary } from "./library.js";
 import { compareChips } from "./compare.js";
 
@@ -35,7 +36,7 @@ const run = Effect.gen(function* () {
   const probes = args.splice(0, mode === "--measure" || mode === "--step" || mode === "--capture" ? 3 :
     mode === "--memory" ? Math.min(3, args.length - 1) :
     mode === "--clock" ? (args.length === 3 ? 2 : 1) :
-    mode === "--scope" || mode === "--compare" ? 2 : mode === "--logic" ? 1 : 0);
+    mode === "--scope" || mode === "--compare" ? 2 : mode === "--logic" || mode === "--computer" ? 1 : 0);
   if (args.length > 1 || (mode && !args.length)) {
     return yield* Effect.fail(new Error("Expected one JSON argument or - for stdin."));
   }
@@ -54,7 +55,8 @@ const run = Effect.gen(function* () {
   });
   if (mode === "--compare") return yield* attempt(() =>
     compareChips(checkLibrary(JSON.parse(input)), probes[0]!, probes[1]!));
-  if (mode === "--measure" || mode === "--scope" || mode === "--logic" || mode === "--step" || mode === "--capture") return yield* attempt(() => {
+  if (mode === "--measure" || mode === "--scope" || mode === "--logic" || mode === "--step" ||
+      mode === "--capture" || mode === "--computer") return yield* attempt(() => {
     const value = JSON.parse(input);
     function schematic() {
       const drawing = readDrawing(value).data;
@@ -64,6 +66,7 @@ const run = Effect.gen(function* () {
     const { circuit, report, holes } = value?.kind === "board" || (value?.kind === undefined && Array.isArray(value?.boards))
       ? analyzeBench(readBoard(value).data) : schematic();
     if (mode === "--logic") return logicTrace(circuit, Number(probes[0]));
+    if (mode === "--computer") return computerTrace(circuit, Schema.decodeUnknownSync(Ticks)(probes[0]));
     if (mode === "--capture") {
       const edge = Schema.decodeUnknownSync(Edge)(probes[2]);
       const until = Schema.decodeUnknownSync(Schema.NumberFromString)(probes[0]);
