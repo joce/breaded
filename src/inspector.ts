@@ -5,6 +5,8 @@ import { Action, type Sketch } from "./sketch.js";
 import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
 import { Sweep, canSweep } from "./ac-panel.js";
+import { modelName } from "./library.js";
+import { expandNetworks } from "./network.js";
 import { Analyzer, pinout } from "./logic-panel.js";
 import { MemoryPanel } from "./memory-panel.js";
 import { guide, letters } from "./letters.js";
@@ -23,6 +25,7 @@ import nand from "../examples/nand.breaded.json?raw";
 import xor from "../examples/xor-comparison.breaded.json?raw";
 import timer from "../examples/timer.breaded.json?raw";
 import count from "../examples/count.breaded.json?raw";
+import packagedFilter from "../examples/packaged-filter.breaded.json?raw";
 
 const examples = [
   ["Charging capacitor", rc], ["Diode rectifier", rectifier], ["Transistor switch", transistor],
@@ -30,6 +33,7 @@ const examples = [
   ["Transistor amplifier", amplifier], ["74LS00 NAND indicator", nand], ["Compare two XOR chips", xor],
   ["LED loop", led], ["Voltage divider", divider], ["555 clock & single step", timer],
   ["Count to nine", count],
+  ["Packaged RC filter", packagedFilter],
 ] as const;
 
 type H = Html.H<Action>;
@@ -88,8 +92,11 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
     const power = pins.find(p => p.role === "power"), ground = pins.find(p => p.role === "ground");
     return h.div.class("chip-info").children(
       h.strong.children(name),
-      h.p.children((model.kind === "table" ? "Truth table" : "Gate circuit") + " · 10 ns delay"),
-      h.p.children(power && ground ? "5 V at pin " + power.number + ", ground at pin " + ground.number + "."
+      h.p.children(modelName(part.chip) + (model.kind === "network" ? " · " + model.branches.length + " branches" : " · 10 ns delay")),
+      model.kind === "machine" ? h.p.children("A rising edge on " + model.clock + " advances the state. Hold " +
+        model.reset + " high to reset to " + model.initial + ".") : null,
+      h.p.children(model.kind === "network" ? "Probe the numbered pins with the meter. Internal branches start with " + part.id + ":"
+        : power && ground ? "5 V at pin " + power.number + ", ground at pin " + ground.number + "."
         : "Ideal power. Only the signal pins need wiring."),
       h.details.children(h.summary.children("Placed definition"),
         h.pre.children(JSON.stringify(part.chip, null, 2))),
@@ -253,7 +260,7 @@ function readings(h: H, m: Sketch, report: Report, part: Device | undefined, lin
     );
   }
   const { id, kind } = device;
-  if (device.kind === "ic") return pinout(h, device, report, m.drawing.symbols.find(s => s.part.id === id)?.origin?.holes);
+  if (device.kind === "ic") return pinout(h, device, report, m.drawing.symbols.find(s => s.part.id === id)?.origin?.holes, links);
   const amps = report.measurements?.amps[id];
   const pin = (suffix: string, name: string) => h.div.class("row").children(
     h.span.children(id + suffix + name), h.strong.children(voltage(id + suffix)),
@@ -268,6 +275,17 @@ function readings(h: H, m: Sketch, report: Report, part: Device | undefined, lin
   );
 }
 
+export function analyzers<M>(h: Html.H<M>, circuit: Circuit, onEmit: (event: { open: boolean }) => M) {
+  const { parts } = expandNetworks(circuit);
+  if (parts.some(p => p.kind === "ic")) return Analyzer(h, { props: { circuit }, onEmit });
+  const scope = parts.some(p => p.kind === "capacitor" || p.kind === "inductor" || p.kind === "diode" ||
+    p.kind === "npn" || (p.kind === "source" && p.generator));
+  return h.div.children(
+    scope ? Scope(h, { props: { circuit }, onEmit }) : null,
+    canSweep(circuit) ? Sweep(h, { props: { circuit }, onEmit }) : null,
+  );
+}
+
 export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, names: Readonly<Record<string, string>>) {
   const { drawing, selected } = m;
   const symbol = drawing.symbols.find(s => s.part.id === selected);
@@ -278,12 +296,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
   return h.aside.class("inspector").children(
     letters(h, report, id => drawing.symbols.find(s => s.part.id === id)!.at),
     instruments(h, circuit, report, names, m.meter, m.selected, meter => Action.Meter({ meter })),
-    circuit.parts.some(p => p.kind === "ic")
-      ? Analyzer(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) })
-      : circuit.parts.some(p => p.kind === "capacitor" || p.kind === "inductor" || p.kind === "diode" || p.kind === "npn" || (p.kind === "source" && p.generator))
-      ? Scope(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) })
-      : null,
-    canSweep(circuit) ? Sweep(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) }) : null,
+    analyzers(h, circuit, event => Action.Files({ open: event.open })),
     h.details.class("examples").children(h.summary.children("Example circuits"),
       h.form.on("submit", ({ fields }) => {
         const item = examples[Number(fields.example)];

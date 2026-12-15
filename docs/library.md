@@ -1,5 +1,8 @@
 # Offline IC libraries
 
+See [custom models](models.md) for state machines, packaged passive
+circuits and opt-in TypeScript implementations.
+
 ## Make the same chip two ways
 
 An XOR output is high when its inputs differ. In either editor, open
@@ -52,7 +55,7 @@ in total, including letters, digits, hyphens and underscores.
 Within a chip, give each pin a unique name and a unique positive integer
 package number. Include at least one `input` and one `output`. Optional
 `power` and `ground` pins are excluded from the truth table. To simulate
-the chip, supply one of each or omit both for an ideally powered device.
+a digital chip, supply one of each or omit both for an ideally powered device.
 Pin positions range from 1 to 60. The package rounds up to the next even
 size, with a minimum of four pins. Empty positions are NC. They occupy
 physical holes and do not affect the function.

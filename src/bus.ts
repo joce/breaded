@@ -14,6 +14,10 @@ export type Signal = { pin: string; name: string };
 export function words({ id, chip }: IC): Word[] {
   const group = (name: string, numbers: number[]): Word =>
     ({ label: id + "." + name, pins: numbers.map(n => id + "." + n) });
+  if (typeof chip !== "string" && chip.model.kind === "machine" && chip.model.initial.length <= 8) {
+    const pins = chip.pins.filter(p => p.role === "output").sort((a, b) => a.number - b.number);
+    return [group("State", pins.map(p => p.number))];
+  }
   switch (chip) {
     case "RAM16": case "EEPROM256": return [
       group("Data", [13, 14, 15, 16, 17, 18, 19, 20]),
@@ -29,7 +33,8 @@ export function words({ id, chip }: IC): Word[] {
 }
 
 export function signals(circuit: Circuit): Signal[] {
-  return circuit.parts.flatMap(part => part.kind === "ic" ? packagePins(part)
+  return circuit.parts.flatMap(part => part.kind === "ic" &&
+    (typeof part.chip === "string" || part.chip.model.kind !== "network") ? packagePins(part)
     .filter(p => p.role === "input" || p.role === "io" || p.role === "output" || p.role === "segment")
     .map(p => ({ pin: part.id + "." + p.number, name: p.name })) : []);
 }

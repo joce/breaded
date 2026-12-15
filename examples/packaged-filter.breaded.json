@@ -1,0 +1,16 @@
+{
+  "kind": "schematic",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "symbols": [
+      {"part": {"id": "V1", "kind": "source", "volts": 0, "generator": {"wave": "sine", "amplitude": 1, "hz": 1000}}, "at": {"x": 140, "y": 300}, "turn": 1},
+      {"part": {"id": "U1", "kind": "ic", "chip": {"id": "LowPass", "name": "RC low-pass filter", "pins": [{"number": 1, "name": "IN", "role": "input"},{"number": 2, "name": "GND", "role": "ground"},{"number": 4, "name": "OUT", "role": "output"}], "model": {"kind": "network", "version": 1, "nodes": [], "branches": [{"kind": "resistor", "id": "R1", "a": "IN", "b": "OUT", "ohms": 1000},{"kind": "capacitor", "id": "C1", "a": "OUT", "b": "GND", "farads": 1e-7, "initial": 0}]}}}, "at": {"x": 420, "y": 300}, "turn": 0}
+    ],
+    "junctions": [],
+    "wires": [
+      {"id": "W1", "from": "V1.a", "to": "U1.1", "bends": [{"x": 140, "y": 200},{"x": 260, "y": 200},{"x": 260, "y": 280}]},
+      {"id": "W2", "from": "V1.b", "to": "U1.2", "bends": [{"x": 140, "y": 400},{"x": 260, "y": 400},{"x": 260, "y": 320}]}
+    ]
+  }
+}

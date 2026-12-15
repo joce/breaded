@@ -1,0 +1,150 @@
+{
+  "kind": "library",
+  "version": 1,
+  "chips": [
+    {
+      "id": "Count4",
+      "name": "Two-bit counter",
+      "pins": [
+        {
+          "number": 1,
+          "name": "CLK",
+          "role": "input"
+        },
+        {
+          "number": 2,
+          "name": "RESET",
+          "role": "input"
+        },
+        {
+          "number": 3,
+          "name": "Q1",
+          "role": "output"
+        },
+        {
+          "number": 4,
+          "name": "Q0",
+          "role": "output"
+        }
+      ],
+      "model": {
+        "kind": "machine",
+        "version": 1,
+        "clock": "CLK",
+        "reset": "RESET",
+        "initial": "00",
+        "states": [
+          {
+            "bits": "00",
+            "next": [
+              "01"
+            ]
+          },
+          {
+            "bits": "01",
+            "next": [
+              "10"
+            ]
+          },
+          {
+            "bits": "10",
+            "next": [
+              "11"
+            ]
+          },
+          {
+            "bits": "11",
+            "next": [
+              "00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "Half",
+      "name": "Half-voltage divider",
+      "pins": [
+        {
+          "number": 1,
+          "name": "IN",
+          "role": "input"
+        },
+        {
+          "number": 2,
+          "name": "GND",
+          "role": "ground"
+        },
+        {
+          "number": 4,
+          "name": "OUT",
+          "role": "output"
+        }
+      ],
+      "model": {
+        "kind": "network",
+        "version": 1,
+        "nodes": [],
+        "branches": [
+          {
+            "kind": "resistor",
+            "id": "R1",
+            "a": "IN",
+            "b": "OUT",
+            "ohms": 1000
+          },
+          {
+            "kind": "resistor",
+            "id": "R2",
+            "a": "OUT",
+            "b": "GND",
+            "ohms": 1000
+          }
+        ]
+      }
+    },
+    {
+      "id": "LowPass",
+      "name": "RC low-pass filter",
+      "pins": [
+        {
+          "number": 1,
+          "name": "IN",
+          "role": "input"
+        },
+        {
+          "number": 2,
+          "name": "GND",
+          "role": "ground"
+        },
+        {
+          "number": 4,
+          "name": "OUT",
+          "role": "output"
+        }
+      ],
+      "model": {
+        "kind": "network",
+        "version": 1,
+        "nodes": [],
+        "branches": [
+          {
+            "kind": "resistor",
+            "id": "R1",
+            "a": "IN",
+            "b": "OUT",
+            "ohms": 1000
+          },
+          {
+            "kind": "capacitor",
+            "id": "C1",
+            "a": "OUT",
+            "b": "GND",
+            "farads": 1e-7,
+            "initial": 0
+          }
+        ]
+      }
+    }
+  ]
+}

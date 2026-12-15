@@ -3,11 +3,15 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { checkPlaceable } from "./combinational.js";
 import { Id } from "./identity.js";
-import { Chip, Gate, Library, Pin } from "./library.js";
+import { Chip, Gate, Library, Pin, checkLibrary, emptyLibrary, modelName } from "./library.js";
+import examples from "../examples/models.breaded.json" with { type: "json" };
 
 const Role = Pin.fields.role;
 const Op = Gate.fields.op;
-const Kind = Schema.Literals(["table", "gates"]);
+const Kind = Schema.Literals(["table", "gates", "counter", "divider", "filter"]);
+const labels = { table: "Truth table", gates: "Gates", counter: "Counter", divider: "Divider", filter: "RC filter" };
+const presets = checkLibrary(examples).chips;
+const template = (id: string) => JSON.stringify(presets.find(c => c.id === id), null, 2);
 const text = Schema.String;
 const index = Schema.Int;
 const DraftPin = Schema.Struct({ key: index, number: text, name: text, role: Role });
@@ -15,11 +19,13 @@ const DraftGate = Schema.Struct({ op: Op, left: text, right: text, output: text 
 const Model = Schema.Struct({
   id: text, name: text, kind: Kind, pins: Schema.Array(DraftPin), nextKey: index,
   high: Schema.Array(text), gates: Schema.Array(DraftGate),
+  counter: text, divider: text, filter: text,
 });
 type Model = typeof Model.Type;
 const Msg = UiSchema.TaggedEnum({
   Identify: { field: Schema.Literals(["id", "name"]), value: text },
   Mode: { kind: Kind }, Toggle: { cell: text },
+  Definition: { value: text },
   AddPin: {}, RemovePin: { index }, Pin: { index, pin: DraftPin },
   AddGate: {}, RemoveGate: { index }, Gate: { index, gate: DraftGate },
   Save: {}, Cancel: {},
@@ -30,6 +36,7 @@ type H = Html.H<typeof Msg.Type>;
 const defaults = { table: "XOR_Table", gates: "XOR_Gates" };
 const initial: Model = {
   id: defaults.table, name: "Exclusive OR", kind: "table", nextKey: 6,
+  counter: template("Count4"), divider: template("Half"), filter: template("LowPass"),
   pins: [
     { key: 1, number: "1", name: "A", role: "input" },
     { key: 2, number: "2", name: "B", role: "input" },
@@ -68,6 +75,22 @@ function truthTable(m: Model) {
 const isId = Schema.is(Id);
 const naming = "Start with a letter and use up to 64 letters (A–Z or a–z), digits, hyphens or underscores.";
 function assemble(m: Model, library: Library, table: ReturnType<typeof truthTable>): Chip | string {
+  if (m.kind !== "table" && m.kind !== "gates") {
+    try {
+      const value: unknown = JSON.parse(m[m.kind]);
+      if (value && typeof value === "object" && "model" in value && value.model && typeof value.model === "object" &&
+          (!("version" in value.model) || value.model.version !== 1)) return "Use model version 1 in this template.";
+      const chip = checkLibrary({ ...emptyLibrary(), chips: [value] }).chips[0]!;
+      if (chip.model.kind !== (m.kind === "counter" ? "machine" : "network")) {
+        return "Keep the model type for this template.";
+      }
+      if (library.chips.some(c => c.id === chip.id)) return "Chip ID " + chip.id + " already exists. Choose another ID.";
+      checkPlaceable(chip);
+      return chip;
+    } catch (error) {
+      return error instanceof Error ? error.message.slice(0, 220) : "Check the definition.";
+    }
+  }
   if (!isId(m.id)) return "Invalid chip ID. " + naming;
   if (library.chips.some(c => c.id === m.id)) return "Chip ID " + m.id + " already exists. Choose another ID.";
   if (!m.name.trim()) return "Give this chip a display name.";
@@ -169,6 +192,28 @@ function gateEditor(h: H, m: Model) {
   );
 }
 
+function preview(h: H, chip: Chip | string) {
+  if (typeof chip === "string") return null;
+  const { model } = chip;
+  const row = (left: string, right: string) => h.div.class("cb-pair").children(h.strong.children(left), h.span.children(right));
+  const pins = chip.pins.toSorted((a, b) => a.number - b.number);
+  return h.section.class("cb-preview").children(
+    h.h3.children(chip.name),
+    h.p.children(chip.id + " · " + modelName(chip)),
+    ...pins.map(p => row(p.number + "  " + p.name, p.role)),
+    model.kind === "machine" ? h.section.children(
+      h.p.children(model.reset + " high sets " + model.initial + ". A rising edge on " + model.clock + " follows the next state."),
+      row("State", "Next by input"),
+      ...model.states.slice(0, 32).map(s => row(s.bits, s.next.join("  "))),
+      model.states.length > 32 ? h.p.children("Showing the first 32 states.") : null,
+    ) : model.kind === "network" ? h.section.children(
+      h.p.children("Each line connects two points inside the package."),
+      ...model.branches.map(b => row(b.id + "  " + b.a + " → " + b.b,
+        b.kind === "resistor" ? b.ohms + " Ω" : b.kind === "capacitor" ? b.farads + " F" : b.henries + " H")),
+    ) : null,
+  );
+}
+
 export const ChipBuilder = Html.component({
   name: "ChipBuilder", props: Schema.Struct({ library: Library }), model: Model, message: Msg, events: Events,
 }).make({
@@ -177,7 +222,9 @@ export const ChipBuilder = Html.component({
     const m = $.model;
     switch (msg._tag) {
       case "Identify": return { ...m, [msg.field]: msg.value };
-      case "Mode": return { ...m, kind: msg.kind, id: m.id === defaults[m.kind] ? defaults[msg.kind] : m.id };
+      case "Mode": return { ...m, kind: msg.kind, id: Object.values(defaults).includes(m.id) &&
+        (msg.kind === "table" || msg.kind === "gates") ? defaults[msg.kind] : m.id };
+      case "Definition": return m.kind === "table" || m.kind === "gates" ? m : { ...m, [m.kind]: msg.value };
       case "Toggle": return $.evolve({ high: m.high.includes(msg.cell) ?
         m.high.filter(c => c !== msg.cell) : [...m.high, msg.cell] });
       case "AddPin": {
@@ -202,21 +249,26 @@ export const ChipBuilder = Html.component({
   view: (h, m) => {
     const table = truthTable(m);
     const chip = assemble(m, h.props.library, table);
+    const simple = m.kind === "table" || m.kind === "gates";
     const field = (label: string, field: "id" | "name") => h.label.children(label,
       h.input.value(m[field]).on("input", ({ value }) => Msg.Identify({ field, value })));
     return h.div.class("chip-builder").children(
-      h.div.class("cb-columns").children(field("Chip ID", "id"), field("Display name", "name")),
-      h.div.class("cb-columns").children(pinEditor(h, m),
+      h.div.class("cb-bar cb-types").children(...Kind.literals.map(kind =>
+        h.button.class("cb-mode").attr("aria-pressed", m.kind === kind ? "true" : "false")
+          .on("click", Msg.Mode({ kind })).children(labels[kind]))),
+      simple ? h.div.class("cb-columns").children(field("Chip ID", "id"), field("Display name", "name")) : null,
+      m.kind === "table" || m.kind === "gates" ? h.div.class("cb-columns").children(pinEditor(h, m),
         h.section.children(
-          h.div.class("cb-bar").children(...Kind.literals.map(kind =>
-            h.button.class("cb-mode").attr("aria-pressed", m.kind === kind ? "true" : "false")
-              .on("click", Msg.Mode({ kind })).children(kind === "table" ? "Truth table" : "Gates"))),
           m.kind === "table" ? tableEditor(h, table) : gateEditor(h, m),
         ),
+      ) : h.div.class("cb-columns cb-advanced").children(
+        h.label.children("Chip definition · JSON", h.textarea.key(m.kind).attr("spellcheck", "false").value(m[m.kind])
+          .on("input", ({ value }) => Msg.Definition({ value }))),
+        h.div.children(h.p.children("Edit the example or save it as shown. Change its id to make another version."), preview(h, chip)),
       ),
       h.div.class("cb-footer").children(
         typeof chip === "string" ? h.div.attr("role", "alert").children(chip)
-          : h.span.children("Saving " + (m.kind === "table" ? "the truth table" : "the gates") + " with these pins."),
+          : h.span.children("Save " + chip.id + " in the local IC library."),
         h.button.on("click", Msg.Cancel()).children("Cancel"),
         h.button.class("primary").disabled(typeof chip === "string").on("click", Msg.Save()).children("Save chip"),
       ),

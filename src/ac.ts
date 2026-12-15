@@ -1,4 +1,5 @@
 import { netlist, type Circuit } from "./circuit.js";
+import { expandNetworks } from "./network.js";
 import { IdealLoop, validateParts, type Part } from "./dc.js";
 
 type Complex = readonly [real: number, imaginary: number];
@@ -144,6 +145,7 @@ export function frequencyResponse(circuit: Circuit, output: string, start: numbe
   if (!Number.isInteger(count) || (start === stop ? count !== 1 : count < 2 || count > 401)) {
     throw new Error("Choose 2 to 401 sweep points or 1 point for a single frequency.");
   }
+  circuit = expandNetworks(circuit);
   if (circuit.parts.length > 32) throw new Error("AC mode supports up to 32 parts.");
   const parts = netlist(circuit);
   const { source, nets } = validateParts(parts);

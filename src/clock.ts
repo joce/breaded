@@ -2,6 +2,7 @@ import type { Circuit } from "./circuit.js";
 import { wiring } from "./digital.js";
 import { advancePair } from "./pair.js";
 import { isMemory } from "./memory.js";
+import { expandNetworks } from "./network.js";
 import { packagePins, type IC } from "./packages.js";
 
 // Keep the controls available while the learner repairs a wire.
@@ -18,7 +19,7 @@ function clockChain(circuit: Circuit) {
   if (!isClock(circuit)) throw new Error("Use two COUNT60 counters and one COUNT24 for the clock.");
   const { net } = wiring(circuit);
   const sources = circuit.parts.filter(p => p.kind === "source");
-  const supply = sources.find(p => !p.pulse), pulse = sources.find(p => p.pulse);
+  const supply = sources.find(p => !p.pulse && !p.generator), pulse = sources.find(p => p.pulse);
   if (sources.length !== 2 || !supply || supply.volts < 4.75 || supply.volts > 5.25) {
     throw new Error("Use one steady 5 V supply and one 1 Hz pulse source for the clock.");
   }
@@ -79,6 +80,7 @@ export function advanceClock(circuit: Circuit, ticks: number, set?: string) {
     throw new Error("Set a 24-hour time in HH:MM:SS format, from 00:00:00 through 23:59:59.");
   }
   const values = set?.split(":").reverse().map(Number);
+  circuit = expandNetworks(circuit);
   const { net, power, ground, drivers, base, stages } = clockChain(circuit);
   const warnings: string[] = [];
   const counts: Record<string, number> = {};

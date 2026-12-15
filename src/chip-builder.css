@@ -56,6 +56,13 @@
   color: #53645e;
 }
 .chip-builder .primary:hover { color: white; background: var(--green) }
+.cb-types { gap: 4px; flex-wrap: wrap; margin-bottom: 0 }
+.cb-types button { min-width: 85px }
+.cb-advanced { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) }
+.cb-advanced textarea { width: 100%; margin: 8px 0 0; padding: 10px; height: min(44vh, 385px) }
+.cb-preview { margin-top: 10px; overflow: auto; max-height: min(49vh, 400px) }
+.cb-pair { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--rule); font: 13px var(--mono) }
+.cb-pair span { color: var(--green); text-align: right }
 @media (max-width: 730px) {
   .cb-columns { grid-template-columns: minmax(0, 1fr); gap: 12px }
   .cb-gate { grid-template-columns: 73px repeat(3, minmax(0, 1fr)) 25px; gap: 4px }

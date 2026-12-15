@@ -1,4 +1,5 @@
 import { netlist, type Circuit } from "./circuit.js";
+import { expandNetworks } from "./network.js";
 import { overloads, prepare, validateParts, type Part } from "./dc.js";
 import { solveNonlinear } from "./nonlinear.js";
 
@@ -50,6 +51,7 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
   if (!Number.isInteger(steps) || steps < 0 || steps > 10_000) {
     throw new Error("Choose a whole number of steps from 0 to 10000.");
   }
+  circuit = expandNetworks(circuit);
   if (circuit.parts.length > 32) throw new Error("Transient mode supports up to 32 parts.");
   const parts = netlist(circuit);
   const { source, led, nonlinear } = validateParts(parts);

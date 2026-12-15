@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import type { Circuit, Report } from "./circuit.js";
+import { expandNetworks } from "./network.js";
 
 export const Meter = Schema.Struct({
   open: Schema.Boolean, red: Schema.String, black: Schema.String, branch: Schema.String,
@@ -25,6 +26,7 @@ export function measure(
   circuit: Circuit, report: Report, red: string, black: string, branch: string,
   points: Readonly<Record<string, string>> = {},
 ) {
+  circuit = expandNetworks(circuit);
   const reading = report.measurements;
   function potential(point: string) {
     const net = Object.hasOwn(circuit.connections, point) ? circuit.connections[point]

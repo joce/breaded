@@ -10,24 +10,28 @@ import { capacitorVoltage, timing, type Timer } from "./timer.js";
 import { segmentDisplay } from "./segment-art.js";
 
 const meanings = { "0": "Low", "1": "High", X: "Unknown", Z: "Floating" };
-export function pinout<M>(h: Html.H<M>, part: IC, report: Report, holes?: readonly string[]) {
+export function pinout<M>(h: Html.H<M>, part: IC, report: Report, holes?: readonly string[], links?: Readonly<Record<string, string>>) {
   const pins = packagePins(part);
+  const passive = typeof part.chip !== "string" && part.chip.model.kind === "network";
   function contact(i: number) {
     const p = pins[i]!;
+    const pin = part.id + "." + p.number;
+    const volts = passive && p.role !== "nc" ? report.measurements?.volts[links?.[pin] ?? "@" + pin] : undefined;
     const value = p.role === "analog" ? undefined : report.logic?.pins[part.id + "." + p.number];
     const drive = report.logic?.drives?.[part.id + "." + p.number];
     const title = p.role === "analog" ? "Analog voltage" : value ? meanings[value] +
       (drive ? " · Pin drive " + meanings[drive] : "") : "Unavailable";
     return h.div.children(
       h.span.children(String(p.number)), h.strong.attr("title", p.name).children(p.name),
-      h.span.class("bit bit-" + value).attr("title", title).children(value ?? "—"),
+      passive ? h.span.class("pin-volts").children(volts === undefined ? "—" : Number(volts.toPrecision(4)) + " V")
+        : h.span.class("bit bit-" + value).attr("title", title).children(value ?? "—"),
       holes ? h.small.children(holes[i]) : null,
     );
   }
   return h.section.class("pinout").attr("aria-label", part.id + " pinout").children(
     h.strong.children(part.id + " · " + partNumber(part)),
     h.div.class("chip-grid").children(...pins.slice(0, pins.length / 2).flatMap((_, i) => [contact(i), contact(pins.length - 1 - i)])),
-    h.small.children("0 low · 1 high · X unknown · Z floating"),
+    h.small.children(passive ? "Pin voltages relative to the supply return." : "0 low · 1 high · X unknown · Z floating"),
     part.chip === "NE555" ? h.div.children("Pins 2, 5, 6 and 7 carry analog voltages. Open the analyzer to follow the capacitor.") : null,
   );
 }
@@ -56,7 +60,8 @@ const duration = (ns: number) => ns >= 1000 * ms ? ns / 1e9 + " s" : ns >= ms ? 
   : ns >= 1000 ? ns / 1000 + " µs" : ns + " ns";
 const hasTimer = (c: Circuit) => c.parts.some(p => p.kind === "ic" && p.chip === "NE555");
 const hasPairs = (c: Circuit) => c.parts.some(p => p.kind === "ic" && isPair(p.chip));
-const hasWords = (chip: IC["chip"]) => isDataPart(chip) || isMemory(chip);
+const hasWords = (chip: IC["chip"]) => isDataPart(chip) || isMemory(chip) ||
+  (typeof chip !== "string" && chip.model.kind === "machine" && chip.model.initial.length <= 8);
 const hasBus = (c: Circuit) => c.parts.some(p => p.kind === "ic" && hasWords(p.chip));
 
 function sweep({ target, count, bounce, debounce, until }: State) {
@@ -183,11 +188,15 @@ function readings(h: H, frames: LogicFrame[], clock: Timer, manual: boolean) {
 function display(h: H, circuit: Circuit, state: State) {
   const { cursor, target, count, trigger, edge } = state;
   const { until, manual } = sweep(state);
-  const chips = circuit.parts.filter(p => p.kind === "ic");
+  const chips = circuit.parts.filter(p => p.kind === "ic").filter(p => typeof p.chip === "string" || p.chip.model.kind !== "network");
   const clocks = chips.filter(p => p.chip === "NE555");
   const timed = clocks.length || hasPairs(circuit);
   const groups = chips.filter(p => p.chip !== "NE555").flatMap(p => {
     const pin = (n: number) => p.id + "." + n;
+    if (typeof p.chip !== "string" && hasWords(p.chip)) return [
+      { label: p.id + " · Inputs", pins: packagePins(p).filter(c => c.role === "input").map(c => pin(c.number)) },
+      ...words(p),
+    ];
     if (isMemory(p.chip)) return [...words(p), { label: p.id + " · Controls", pins: [9, 10, 11, 21].map(pin) }];
     if (isDataPart(p.chip)) {
       const controls = p.chip === "74LS173A" ? [7, 15, 9, 10, 1, 2] : p.chip === "74LS245" ? [19, 1] : [7, 9];

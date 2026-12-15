@@ -123,10 +123,15 @@ export function compileDrawing(drawing: Drawing): Circuit {
   for (const [, net] of pins) counts.set(net, (counts.get(net) ?? 0) + 1);
   // A generated strip is a physical conductor even with just one mounted lead.
   const strips = new Set(drawing.junctions.filter(j => j.strip).map(j => names[j.id]));
+  // A passive package can drive a test point through its internal branches
+  // even when the other end of the wire is just a bare junction.
+  const taps = new Set(drawing.symbols.flatMap(({ part }) =>
+    part.kind === "ic" && typeof part.chip !== "string" && part.chip.model.kind === "network"
+      ? part.chip.pins.map(p => part.id + "." + p.number) : []));
   const commands: Edit[] = drawing.symbols.map(({ part }) => ({ _tag: "Place", part }));
   for (const [pin, net] of pins) {
     // A wire ending at an unused junction doesn't close a circuit.
-    if (counts.get(net)! > 1 || strips.has(net)) commands.push({ _tag: "Wire", pin, net });
+    if (counts.get(net)! > 1 || strips.has(net) || taps.has(pin)) commands.push({ _tag: "Wire", pin, net });
   }
   return Effect.runSync(edit(emptyCircuit(), commands));
 }

@@ -1,5 +1,8 @@
 import * as Schema from "effect/Schema";
 import { Id } from "./identity.js";
+import { Bits, Machine, checkMachine } from "./machine.js";
+import { Network, checkNetwork } from "./network.js";
+import { Local, findLocal } from "./trusted.js";
 
 export const Pin = Schema.Struct({
   name: Id,
@@ -11,7 +14,6 @@ export const Gate = Schema.Struct({
   inputs: Schema.Array(Id),
   output: Id,
 });
-const Bits = Schema.String.check(Schema.isPattern(/^[01]+$/, { expected: "a string of binary digits" }));
 const Row = Schema.Struct({ inputs: Bits, outputs: Bits });
 export const Chip = Schema.Struct({
   id: Id,
@@ -20,6 +22,7 @@ export const Chip = Schema.Struct({
   model: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("table"), rows: Schema.Array(Row) }),
     Schema.Struct({ kind: Schema.Literal("gates"), gates: Schema.Array(Gate) }),
+    Machine, Network, Local,
   ]),
 });
 export type Chip = typeof Chip.Type;
@@ -48,9 +51,22 @@ export function checkLibrary(input: unknown): Library {
     const outputs = pins.filter(pin => pin.role === "output").length;
     if (!inputs || !outputs) throw new Error(`${id} needs at least one input and one output pin.`);
     if (model.kind === "table") checkTable(id, model.rows, inputs, outputs);
-    else checkGates(id, model.gates, roles);
+    else if (model.kind === "gates") checkGates(id, model.gates, roles);
+    else if (model.kind === "machine") checkMachine(id, pins, model);
+    else if (model.kind === "network") checkNetwork(id, pins, model);
+    else findLocal(pins, model);
   }
   return library;
+}
+
+export function modelName({ model }: Chip) {
+  switch (model.kind) {
+    case "machine": return "State machine v1";
+    case "network": return "Passive circuit v1";
+    case "local": return "Local · " + model.key + " r" + model.revision;
+    case "table": return "Truth table";
+    case "gates": return "Gates";
+  }
 }
 
 function checkTable(id: string, rows: readonly (typeof Row.Type)[], inputs: number, outputs: number) {
