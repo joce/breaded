@@ -12,8 +12,12 @@ export type Reading = {
   warnings: string[];
 };
 
+export type Warning =
+  | { code: "Floating"; net: string; message: string }
+  | { code: "Overcurrent"; part: string; message: string };
+
 /** One ideal DC source (b is ground), switches, resistors and at most one LED. */
-export function solve(parts: readonly Part[]): Reading {
+export function solve(parts: readonly Part[], report?: (warning: Warning) => void): Reading {
   const ids = new Set<string>();
   const nets = new Set<string>();
   let source: (Part & { kind: "source" }) | undefined;
@@ -58,6 +62,10 @@ export function solve(parts: readonly Part[]): Reading {
   const base = parts.filter((p) => p.kind !== "led" && (p.kind !== "switch" || p.closed));
   let result = analyze(base, source.b);
   const warnings: string[] = [];
+  function warn(issue: Warning) {
+    warnings.push(issue.message);
+    report?.(issue);
+  }
   if (led) {
     const a = result.volts.get(led.a);
     const b = result.volts.get(led.b);
@@ -65,12 +73,12 @@ export function solve(parts: readonly Part[]): Reading {
       result = analyze([...base, led], source.b);
       // Allow a picoamp of roundoff at the exact rated current.
       if (result.amps.get(led.id)! > 0.02 + 1e-12) {
-        warnings.push(`${led.id} overcurrent: above the example LED's 20 mA limit.`);
+        warn({ code: "Overcurrent", part: led.id, message: `${led.id} overcurrent: above the example LED's 20 mA limit.` });
       }
     }
   }
   for (const net of nets) {
-    if (!result.volts.has(net)) warnings.push(`Floating net ${net} has no defined voltage.`);
+    if (!result.volts.has(net)) warn({ code: "Floating", net, message: `Floating net ${net} has no defined voltage.` });
   }
   return {
     volts: Object.fromEntries(result.volts),

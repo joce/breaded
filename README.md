@@ -19,6 +19,11 @@ What happens to the loop current? Select **Show connections** to see which
 holes are linked. Click the switch or the LED in either drawing to open
 the loop or reverse polarity. Reset restores the example in the current view.
 
+Turn on **Probe voltage** and click a hole, or choose one from the list.
+Compare `c17` (the resistor output), `top-3` (the return rail) and `j1`
+(a floating strip). The rings show the contacts linked by strips and
+jumpers. Two separate groups can have equal voltage.
+
 The browser saves one experiment automatically on this device and origin.
 **Export** lets you copy or download the settings as JSON. Use the folder button to load
 a file or paste its contents. The application needs no backend or external
@@ -35,6 +40,11 @@ and library storage are tracked in [#8](https://github.com/joce/breaded/issues/8
   [milestones](https://github.com/joce/breaded/milestones) for active work.
 
 ## Run a circuit without a browser
+
+To start from scratch, [replay a command sequence](docs/commands.md) or
+[trace a breadboard layout](docs/board.md). Both paths support structured
+JSON input and output. First light builds its circuit from physical hole
+addresses through the same commands.
 
 After a build, `npm run --silent simulate` outputs the default project,
 its parts, voltage by net, current by part, LED state and warnings as JSON.

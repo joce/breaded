@@ -10,6 +10,8 @@ export const Message = UiSchema.TaggedEnum({
   ChangeView: { view: Project.fields.view },
   Reset: {},
   ToggleGuide: {},
+  ToggleProbe: {},
+  Probe: { hole: Schema.String },
   SaveResult: { saved: Schema.Boolean },
   ShowImport: {},
   ShowExport: {},

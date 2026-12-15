@@ -64,6 +64,16 @@ main { display: grid; flex: 1; grid-template-columns: minmax(0,1fr) clamp(330px,
   gap: 12px;
 }
 .tools { width: 100% }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end }
+.probes { cursor: crosshair }
+.probes rect:hover { stroke: #6d3d00; stroke-width: 2 }
+.probe {
+  width: min(100%, 580px); display: flex; align-items: center; justify-content: center;
+  gap: 20px; padding: 10px 16px; font-size: 14px; line-height: 1.5;
+  background: #fff; border: 1px solid #e0ddc2; border-radius: 10px;
+}
+.probe strong { font: bold 16px var(--mono); color: #145947 }
+.probe select { border: 1px solid #b8c4bf; border-radius: 6px; padding: 6px; font: 14px var(--mono); color: inherit }
 .status, .guide { background: #fffffff7; padding: 8px 12px; font-size: 13px; border-radius: 8px; border: 1px solid var(--rule); font-weight: 600 }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: #21966b; box-shadow: 0 0 0 4px #20986615 }
 .guide span { width: 15px; height: 15px; border: 1px solid #8d9f95; border-radius: 4px }
@@ -151,6 +161,9 @@ input[type=file] { max-width: 100%; margin-top: 14px }
   .field { padding: 14px 0 }
 }
 @media (max-width: 720px) {
+  .tools { flex-wrap: wrap }
+  .actions { justify-content: flex-start }
+  .probe { gap: 10px; width: calc(100% - 24px) }
   header { grid-template-columns: 1fr auto }
   nav { grid-row: 2; grid-column: span 2; justify-self: center }
   .canvas { padding: 12px 0 }
