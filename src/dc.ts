@@ -221,11 +221,11 @@ export function prepare(branches: readonly Part[], ground: string, dt: number) {
     }
   }
   const evaluate = factor(rows);
-  return (supply: number, previous?: Readonly<Record<string, number>>) => {
+  return (supply: number | ReadonlyMap<string, number>, previous?: Readonly<Record<string, number>>) => {
     const rhs = new Float64Array(size);
     for (const p of active) {
       if (p.kind === "resistor" || p.kind === "switch" || p.kind === "diode" || p.kind === "npn") continue;
-      rhs[currentIndex.get(p.id)!] = p.kind === "source" ? supply
+      rhs[currentIndex.get(p.id)!] = p.kind === "source" ? (typeof supply === "number" ? supply : supply.get(p.id)!)
         : p.kind === "led" ? p.drop : previous ? previous[p.id]! : p.initial;
     }
     const x = evaluate(rhs);

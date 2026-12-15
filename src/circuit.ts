@@ -2,9 +2,11 @@ import { Data, Effect, Schema } from "effect";
 import { IdealLoop, solve, type Part, type Reading } from "./dc.js";
 import { Id } from "./identity.js";
 import { FloatingTerminal } from "./nonlinear.js";
+import { packagePins } from "./packages.js";
+import { inspectLogic, type LogicFrame } from "./digital.js";
 
 // Pin names never change when a symbol moves or a package turns around.
-const Pin = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]{0,63}\.(a|b|base)$/));
+const Pin = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]{0,63}\.(a|b|base|[1-9]\d*)$/));
 const Net = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_+.\-]{0,95}$/));
 const Positive = Schema.Finite.check(Schema.isGreaterThan(0));
 const Pulse = Schema.Struct({
@@ -13,6 +15,7 @@ const Pulse = Schema.Struct({
 
 const junction = { id: Id, saturation: Positive, limit: Positive, damaged: Schema.optionalKey(Schema.Boolean) };
 export const Device = Schema.Union([
+  Schema.Struct({ id: Id, kind: Schema.Literal("ic"), chip: Schema.Literal("74LS00") }),
   Schema.Struct({ ...junction, kind: Schema.Literal("diode"), ideality: Positive }),
   Schema.Struct({ ...junction, kind: Schema.Literal("npn"), beta: Positive, reverseBeta: Positive }),
   Schema.Struct({ id: Id, kind: Schema.Literal("source"), volts: Schema.Finite, pulse: Schema.optionalKey(Pulse) }),
@@ -24,8 +27,11 @@ export const Device = Schema.Union([
 ]);
 export type Device = typeof Device.Type;
 
-export type Side = "a" | "b" | "base";
-export const sides = (part: Device): readonly Side[] => part.kind === "npn" ? ["a", "base", "b"] : ["a", "b"];
+export type Side = "a" | "b" | "base" | `${number}`;
+export function sides(part: Device): readonly Side[] {
+  if (part.kind === "ic") return packagePins(part).map(p => `${p.number}` as const);
+  return part.kind === "npn" ? ["a", "base", "b"] : ["a", "b"];
+}
 export const pinsOf = (part: Device) => sides(part).map(side => part.id + "." + side);
 export const resistance = (part: Device & { kind: "resistor" }) => part.ohms * (1 + (part.deviation ?? 0));
 
@@ -110,7 +116,8 @@ function applyCommands(circuit: Circuit, commands: readonly Edit[]): Circuit {
 }
 
 export type Diagnostic = {
-  code: "MissingPin" | "MissingSupply" | "Unsupported" | "SolverError" | "Floating" | "Overcurrent";
+  code: "MissingPin" | "MissingSupply" | "Unsupported" | "SolverError" | "Floating" | "Overcurrent"
+    | "Contention" | "MissingPower" | "FloatingInput" | "Indeterminate" | "Unstable";
   message: string;
   pin?: string;
   net?: string;
@@ -119,12 +126,14 @@ export type Diagnostic = {
 
 export interface Report {
   selection: string | null;
+  logic?: LogicFrame;
   measurements: Reading | null;
   diagnostics: Diagnostic[];
 }
 
 export function netlist({ parts, connections }: Circuit): Part[] {
   return parts.map(part => {
+    if (part.kind === "ic") throw new Error("Use the logic trace for " + part.id + ".");
     const a = connections[part.id + ".a"];
     const b = connections[part.id + ".b"];
     if (!a || !b) throw new Error("Unconnected pin on " + part.id);
@@ -141,6 +150,7 @@ export function netlist({ parts, connections }: Circuit): Part[] {
 /** Incomplete work is a valid document. Never reuse stale readings after a broken edit. */
 export function inspect(circuit: Circuit): Report {
   const { parts, connections, selection } = circuit;
+  if (parts.some(p => p.kind === "ic")) return inspectLogic(circuit);
   const diagnostics: Diagnostic[] = [];
   let measurements: Reading | null = null;
   const supplies = parts.filter(p => p.kind === "source");

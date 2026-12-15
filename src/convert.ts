@@ -1,4 +1,4 @@
-import { analyzeBench, baseHole, type Bench, type Mounted } from "./bench.js";
+import { analyzeBench, baseHole, occupiedHoles, type Bench, type Mounted } from "./bench.js";
 import { sides, type Side } from "./circuit.js";
 import { terminal, type Drawing, type Node, type SymbolPart, type Wire } from "./drawing.js";
 
@@ -10,7 +10,7 @@ function series(
   parts: readonly Mounted[], pins: Record<string, string>, groups: Map<string, Contact[]>,
 ) {
   const source = parts.find(item => item.part.kind === "source");
-  if (!source || parts.length < 2 || parts.some(p => p.part.kind === "npn")) return;
+  if (!source || parts.length < 2 || parts.some(p => sides(p.part).length !== 2)) return;
   const path: Contact[] = [];
   let end = source.part.id + ".a";
   while (path.length < parts.length) {
@@ -51,7 +51,8 @@ export function fromBoard(bench: Bench): Drawing {
     return prefix + n;
   }
   function place({ part, a, b }: Mounted, x: number, y: number, turn: number) {
-    const origin = part.kind === "npn" ? { a, b, base: baseHole({ part, a, b }) } : { a, b };
+    const origin = part.kind === "ic" ? { a, b, holes: occupiedHoles({ part, a, b }) }
+      : part.kind === "npn" ? { a, b, base: baseHole({ part, a, b }) } : { a, b };
     const symbol = { part: { ...part }, origin, at: { x, y }, turn };
     symbols.push(symbol);
     return symbol;
@@ -87,17 +88,32 @@ export function fromBoard(bench: Bench): Drawing {
     // Each pin owns a column and each shared net owns a row. The contacts
     // are already in left-to-right order, so each track segment is drawn once.
     const tracks = [...groups.values()].filter(group => group.length > 1).length;
-    const gap = parts.some(item => item.part.kind === "npn") ? 140 : 100;
+    const extent = (item: Mounted) => item.part.kind === "ic" ? sides(item.part).length * 10 : 0;
+    const gap = Math.max(parts.some(item => item.part.kind === "npn") ? 140 : 100, ...parts.map(p => extent(p) + 80));
     const y = 80 + gap + tracks * 40;
-    const row = new Map(parts.map((item, i) => [item, place(item, 120 + i * 200, y, 0)]));
+    let left = 20;
+    const row = new Map(parts.map(item => {
+      const half = extent(item) ? 140 + 2 * extent(item) : 100;
+      left += half * 2;
+      return [item, place(item, left - half, y, 0)];
+    }));
+    // Run the lower pins farther out before turning up, so no lead
+    // crosses the package or obscures a terminal on the same side.
+    function route({ item, side }: Contact) {
+      const symbol = row.get(item)!;
+      const end = terminal(symbol, side);
+      if (item.part.kind !== "ic") return { x: end.x, bends: [] };
+      const x = end.x + Math.sign(end.x - symbol.at.x) * (end.y - y + extent(item) + 20);
+      return { x, bends: [{ x, y: end.y }] };
+    }
     let track = y - gap;
     for (const [net, group] of groups) {
       const single = group.length === 1;
       let previous: string | undefined;
-      for (const { item, side, pin } of group) {
-        const { x } = terminal(row.get(item)!, side);
-        const node = single ? junction(x, y - (side === "base" ? 100 : 60), net) : junction(x, track);
-        connect(pin, node);
+      for (const { item, side, pin, x, bends } of group.map(p => ({ ...p, ...route(p) })).sort((a, b) => a.x - b.x)) {
+        const rise = extent(item) ? extent(item) + 40 : side === "base" ? 100 : 60;
+        const node = single ? junction(x, y - rise, net) : junction(x, track);
+        wires.push({ id: nextId("W"), from: pin, to: node, bends });
         if (previous) connect(previous, node);
         previous = node;
       }

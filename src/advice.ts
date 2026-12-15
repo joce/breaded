@@ -69,6 +69,17 @@ function solverAdvice({ parts, connections }: Circuit, issue: Diagnostic): Advic
 export function advice(circuit: Circuit, report: Report): readonly Advice[] {
   const { parts, connections } = circuit;
   const { diagnostics, measurements } = report;
+  if (parts.some(p => p.kind === "ic")) {
+    const titles: Partial<Record<Diagnostic["code"], string>> = {
+      MissingPower: "Check chip power", FloatingInput: "Floating input", Indeterminate: "Unknown level",
+      Contention: "Opposing drivers", Unstable: "Unstable feedback", Overcurrent: "Too much current", MissingPin: "Open path",
+    };
+    return diagnostics.map(d => ({
+      title: titles[d.code] ?? "No reading", message: d.message,
+      parts: d.net ? [...new Set([...(d.part ? [d.part] : []),
+        ...owners(Object.keys(connections).filter(pin => connections[pin] === d.net))])] : d.part ? [d.part] : [],
+    }));
+  }
   const notes: Advice[] = [];
   const supplies = parts.filter(p => p.kind === "source");
   const leds = parts.filter(p => p.kind === "led");

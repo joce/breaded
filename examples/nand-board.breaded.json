@@ -1,0 +1,37 @@
+{
+  "kind": "board",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "boards": [
+      {"id": "B1", "at": {"x": 0, "y": 0}, "turn": 0, "split": false}
+    ],
+    "parts": [
+      {"part": {"id": "V1", "kind": "source", "volts": 5}, "a": "B1.top+5", "b": "B1.top-2"},
+      {"part": {"id": "V2", "kind": "source", "volts": 5, "pulse": {"low": 0, "period": 1e-7, "duty": 0.5}}, "a": "B1.j3", "b": "B1.j9"},
+      {"part": {"id": "R1", "kind": "resistor", "ohms": 1000}, "a": "B1.c28", "b": "B1.c22"},
+      {"part": {"id": "R2", "kind": "resistor", "ohms": 10000}, "a": "B1.b5", "b": "B1.b13"},
+      {"part": {"id": "D1", "kind": "led", "drop": 2}, "a": "B1.e22", "b": "B1.e20"},
+      {"part": {"id": "S1", "kind": "switch", "closed": false}, "a": "B1.d13", "b": "B1.d11"},
+      {"part": {"id": "U1", "kind": "ic", "chip": "74LS00"}, "a": "B1.e12", "b": "B1.f18"}
+    ],
+    "jumpers": [
+      {"id": "W1", "from": "B1.top+10", "to": "B1.j12", "color": "red", "bends": []},
+      {"id": "W2", "from": "B1.top-8", "to": "B1.i9", "color": "black", "bends": []},
+      {"id": "W3", "from": "B1.g3", "to": "B1.a12", "color": "green", "bends": [{"x": -250, "y": 140},{"x": -70, "y": 140}]},
+      {"id": "W4", "from": "B1.h13", "to": "B1.h14", "color": "red", "bends": []},
+      {"id": "W5", "from": "B1.h16", "to": "B1.h17", "color": "red", "bends": []},
+      {"id": "W6", "from": "B1.j14", "to": "B1.top+14", "color": "red", "bends": []},
+      {"id": "W7", "from": "B1.j17", "to": "B1.top+17", "color": "red", "bends": []},
+      {"id": "W8", "from": "B1.a18", "to": "B1.bottom-19", "color": "black", "bends": []},
+      {"id": "W9", "from": "B1.d15", "to": "B1.d16", "color": "black", "bends": []},
+      {"id": "W10", "from": "B1.a16", "to": "B1.bottom-16", "color": "black", "bends": []},
+      {"id": "W11", "from": "B1.a11", "to": "B1.bottom-10", "color": "black", "bends": []},
+      {"id": "W12", "from": "B1.bottom+5", "to": "B1.a5", "color": "red", "bends": []},
+      {"id": "W13", "from": "B1.a20", "to": "B1.a14", "color": "violet", "bends": [{"x": 90, "y": 136},{"x": -30, "y": 136}]},
+      {"id": "W14", "from": "B1.a28", "to": "B1.bottom+28", "color": "red", "bends": []},
+      {"id": "W15", "from": "B1.top+29", "to": "B1.bottom+29", "color": "red", "bends": [{"x": 310, "y": -180},{"x": 310, "y": 160}]},
+      {"id": "W16", "from": "B1.top-28", "to": "B1.bottom-28", "color": "blue", "bends": [{"x": 335, "y": -160},{"x": 335, "y": 180}]}
+    ]
+  }
+}

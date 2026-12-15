@@ -4,6 +4,7 @@ import { format, instruments, troubleshooting } from "./multimeter.js";
 import { Action, type Sketch } from "./sketch.js";
 import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
+import { Analyzer, pinout } from "./logic-panel.js";
 import { readDrawing } from "./portable.js";
 import rc from "../examples/rc.breaded.json?raw";
 import led from "../examples/led.breaded.json?raw";
@@ -11,17 +12,19 @@ import divider from "../examples/divider.breaded.json?raw";
 import rectifier from "../examples/rectifier.breaded.json?raw";
 import transistor from "../examples/switch.breaded.json?raw";
 import amplifier from "../examples/amplifier.breaded.json?raw";
+import nand from "../examples/nand.breaded.json?raw";
 
 const examples = [
   ["Charging capacitor", rc], ["Diode rectifier", rectifier], ["Transistor switch", transistor],
-  ["Transistor amplifier", amplifier], ["LED loop", led], ["Voltage divider", divider],
+  ["Transistor amplifier", amplifier], ["74LS00 NAND indicator", nand], ["LED loop", led], ["Voltage divider", divider],
 ] as const;
 
 type H = Html.H<Action>;
 const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Switch", capacitor: "Capacitor",
-  diode: "Diode", npn: "NPN transistor" };
+  diode: "Diode", npn: "NPN transistor", ic: "74LS00" };
 
 export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
+  if (part.kind === "ic") return h.p.children("Four NAND gates · 5 V at pin 14, ground at pin 7. Each output goes low when both inputs are high.");
   if (part.kind === "switch") {
     return h.div.class("row").children(
       h.strong.children(part.closed ? "Closed" : "Open"),
@@ -109,7 +112,7 @@ export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: 
       return configure({ ...part, volts, pulse: { low, period, duty } });
     }
   }).children(
-    h.p.children("The DC meter uses the high level. Add a capacitor, diode or NPN transistor to see the pulses on the scope."),
+    h.p.children("The meter holds the input high. Use the logic analyzer for IC signals or the scope for analog pulses."),
     field("high", "High voltage (V)", part.volts),
     field("low", "Low voltage (V)", pulse.low),
     field("period", "Period (ms)", Number((pulse.period * 1000).toPrecision(12)), { min: "0.000002" }),
@@ -141,6 +144,7 @@ function readings(h: H, m: Sketch, report: Report, part: Device | undefined, lin
     );
   }
   const { id, kind } = device;
+  if (device.kind === "ic") return pinout(h, device, report, m.drawing.symbols.find(s => s.part.id === id)?.origin?.holes);
   const amps = report.measurements?.amps[id];
   const pin = (suffix: string, name: string) => h.div.class("row").children(
     h.span.children(id + suffix + name), h.strong.children(voltage(id + suffix)),
@@ -164,7 +168,9 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
   const empty = !drawing.symbols.length && !drawing.junctions.length;
   return h.aside.class("inspector").children(
     instruments(h, circuit, report, names, m.meter, m.selected, meter => Action.Meter({ meter })),
-    circuit.parts.some(p => p.kind === "capacitor" || p.kind === "diode" || p.kind === "npn")
+    circuit.parts.some(p => p.kind === "ic")
+      ? Analyzer(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) })
+      : circuit.parts.some(p => p.kind === "capacitor" || p.kind === "diode" || p.kind === "npn")
       ? Scope(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) })
       : null,
     h.details.class("examples").children(h.summary.children("Example circuits"),
@@ -190,7 +196,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
         ...drawing.wires.map(({ id, from, to }) => option(id, "Wire · " + from + " to " + to)),
       ),
     part ? settings(h, part, Action.Toggle(), value => Action.SetValue({ value }), part => Action.Configure({ part })) : null,
-    symbol?.origin ? h.div.class("origins").children(
+    symbol?.origin && part?.kind !== "ic" ? h.div.class("origins").children(
       h.strong.children("Original holes"),
       h.p.children(selected + ".a → " + symbol.origin.a),
       symbol.origin.base ? h.p.children(selected + ".base → " + symbol.origin.base) : null,

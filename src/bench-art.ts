@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import type { Device } from "./circuit.js";
+import { type IC, packagePins } from "./packages.js";
 
 const accent = "#12725b";
 const red = "#d94740";
@@ -66,7 +67,7 @@ function stripes(ohms: number) {
   return [colors[Number(digits[0])]!, colors[Number(digits[1])]!, multiplier, gold];
 }
 
-function housing<M>(h: Html.H<M>, part: Exclude<Device, { kind: "npn" }>, lit: boolean) {
+function housing<M>(h: Html.H<M>, part: Exclude<Device, { kind: "npn" | "ic" }>, lit: boolean) {
   const { box, dot, line } = shapes(h);
   switch (part.kind) {
     case "diode":
@@ -149,9 +150,60 @@ function housing<M>(h: Html.H<M>, part: Exclude<Device, { kind: "npn" }>, lit: b
   }
 }
 
+/** Pin 1 is below the notch. Keep the numbers upright as the board or chip turns. */
+export function dipBody<M>(
+  h: Html.H<M>, part: IC, angle: number, selected: boolean, linked: (index: number) => boolean,
+  hover: (index: number) => (event: Html.PointerPayload) => M | undefined,
+) {
+  const { box, dot, line } = shapes(h);
+  const pins = packagePins(part);
+  const half = 10 * (pins.length / 2 - 1); // Outermost pin center
+  const edge = half + 9;
+  const id = part.id.length > 5 ? part.id.slice(0, 4) + "…" : part.id;
+  const ink = { input: "#e7ece8", output: "#a6e9c8", power: "#ffae98", ground: "#a4d3ff" };
+  return h.g.attrs({
+    transform: "rotate(" + angle + ")", stroke: "none", "font-family": "var(--mono)",
+    "font-weight": "700", "text-anchor": "middle",
+  }).children(
+    box(-edge, -21, edge * 2, 45, "#101619", 4),
+    box(-edge, -22, edge * 2, 43, "#384045", 4).attr("stroke", "#141b1e"),
+    box(2 - edge, -19, edge * 2 - 4, 38, "#252d32", 3),
+    line(`M${4 - edge} -20H${edge - 4}`, "#646c70", 1.3),
+    // Moulded notch and the dimple beside pin 1.
+    h.path.attrs({ d: `M${-edge} -6a6 6 0 0 1 0 12`, fill: "#0f1519", stroke: "#565f64" }),
+    dot(4 - half, 2.8, "#ffda85").attr("cy", "4"),
+    h.svgText.attrs({
+      transform: angle > 90 || angle < 0 ? "rotate(180)" : "rotate(0)",
+      y: "4", "font-size": "12.5", fill: "#fff9e9",
+    }).children(id + " " + part.chip),
+    ...pins.map(({ name, number, role }, i) => {
+      const x = 20 * Math.min(i, pins.length - i - 1) - half;
+      const side = i < pins.length / 2 ? 1 : -1;
+      const bright = linked(i);
+      return h.g.attrs({
+        transform: `translate(${x} 0)`, "aria-label": `${part.id}.${number} · ${name}`,
+      }).on("pointerenter", hover(i)).on("pointerleave", hover(-1)).children(
+        h.g.attr("transform", `scale(1 ${side})`).children(
+          box(-9, 8, 18, 30, "transparent"),
+          box(-3, 22, 6, 11, "#414d50", 2),
+          box(-4, 22, 8, 7, "#7d898d", 1),
+          box(-3, 23, 6, 4, bright ? "#8bffbf" : "#e7eff1", 1),
+          box(-2, 28, 4, 4, bright ? "#8bffbf" : "#bec9ce", 1),
+        ),
+        h.svgText.attrs({
+          transform: `translate(0 ${14 * side}) rotate(${-angle})`, y: "3.5", "font-size": "10.5",
+          fill: bright ? "#ffda85" : ink[role],
+        }).children(String(number)),
+      );
+    }),
+    selected ? box(-edge, -38, edge * 2, 76, "none", 5)
+      .attrs({ stroke: accent, "stroke-width": "2", "pointer-events": "none" }) : null,
+  );
+}
+
 /** Local x runs from pin a to pin b. The caller rotates the body and keeps labels upright. */
 export function componentBody<M>(
-  h: Html.H<M>, part: Device, length: number, angle: number, lit: boolean, selected: boolean,
+  h: Html.H<M>, part: Exclude<Device, IC>, length: number, angle: number, lit: boolean, selected: boolean,
 ) {
   const { box, dot, line } = shapes(h);
   const leads = (wire: string, pins: number[]) => [

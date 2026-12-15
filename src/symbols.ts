@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import type { Device } from "./circuit.js";
+import { packagePins, pinOffset, type IC } from "./packages.js";
 
 const accent = "#12725b";
 const ink = "#243b38";
@@ -9,7 +10,7 @@ export function microfarads(farads: number) {
   return Number((farads * 1e6).toPrecision(15));
 }
 
-function valueLabel(part: Device, vertical: boolean) {
+function valueLabel(part: Exclude<Device, IC>, vertical: boolean) {
   switch (part.kind) {
     case "source": return part.volts + " V";
     case "diode": return part.damaged ? "Open" : "Diode";
@@ -72,10 +73,33 @@ function artwork<M>(h: Html.H<M>, part: Device, lit: boolean, turn: number) {
   }
 }
 
-/** Center at the origin. The caller places terminal targets over the two lead ends. */
+function chipGlyph<M>(h: Html.H<M>, part: IC, turn: number, selected: boolean) {
+  const pins = packagePins(part), half = pins.length * 10;
+  const title = part.id + " · " + part.chip;
+  const label = (x: number, y: number, value: string, size: number, fill: string) => h.svgText.attrs({
+    x: String(x), y: String(y + 5), fill, "font-size": String(size), "text-anchor": "middle",
+    "font-family": "var(--mono)", "font-weight": "600", transform: turn === 2 ? "rotate(180 " + x + " " + y + ")" : "",
+  }).children(value);
+  return h.g.attr("transform", "rotate(" + turn * 90 + ")").children(
+    h.rect.attrs({ x: "-70", y: String(-half), width: "140", height: String(half * 2), rx: "8",
+      stroke: selected ? accent : ink, fill: selected ? "#dbf3e9" : "#fcfdfb", "stroke-width": "2.5" }),
+    label(0, -half - 18, title.length > 16 ? title.slice(0, 15) + "…" : title, 15, ink),
+    ...pins.map(({ number, name, role }) => {
+      const { x, y } = pinOffset(part, number), dir = Math.sign(x);
+      return h.g.children(
+        h.path.attrs({ d: "M" + x + " " + y + "H" + dir * 70, stroke: ink, "stroke-width": "2.5" }),
+        label(dir * 84, y - 12, String(number), 12, "#46695d"),
+        label(dir * 43, y, name, 15, role === "output" ? "#a14514" : role === "power" ? "#b72d39" : ink),
+      );
+    }),
+  );
+}
+
+/** Center at the origin. The caller places terminal targets over the leads. */
 export function symbolGlyph<M>(
   h: Html.H<M>, part: Device, turn: number, lit: boolean, selected: boolean,
 ) {
+  if (part.kind === "ic") return chipGlyph(h, part, turn, selected);
   const vertical = turn % 2 !== 0;
   // Keep both labels upright. On a vertical capacitor they straddle the plates.
   const { offset, nameY, valueY, maxChars } = !vertical
@@ -110,6 +134,7 @@ export function symbolGlyph<M>(
 }
 
 const icons = {
+  ic: "M5 6H27V18H5ZM9 2V6M14 2V6M19 2V6M24 2V6M9 18V22M14 18V22M19 18V22M24 18V22M9 14H10",
   select: "M9 3L24 14L17 15L14 21Z",
   pan: "M16 2V22M12 6L16 2L20 6M12 18L16 22L20 18M6 12H26M10 8L6 12L10 16M22 8L26 12L22 16",
   junction: "M3 12H29M16 3V21",

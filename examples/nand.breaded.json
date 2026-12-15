@@ -1,0 +1,59 @@
+{
+  "kind": "schematic",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "symbols": [
+      {"part": {"id": "V1", "kind": "source", "volts": 5}, "at": {"x": 80, "y": 300}, "turn": 1},
+      {"part": {"id": "V2", "kind": "source", "volts": 5, "pulse": {"low": 0, "period": 1e-7, "duty": 0.5}}, "at": {"x": 300, "y": 500}, "turn": 1},
+      {"part": {"id": "R1", "kind": "resistor", "ohms": 1000}, "at": {"x": 200, "y": 160}, "turn": 1},
+      {"part": {"id": "R2", "kind": "resistor", "ohms": 10000}, "at": {"x": 420, "y": 220}, "turn": 1},
+      {"part": {"id": "D1", "kind": "led", "drop": 2}, "at": {"x": 200, "y": 320}, "turn": 1},
+      {"part": {"id": "S1", "kind": "switch", "closed": false}, "at": {"x": 420, "y": 500}, "turn": 1},
+      {"part": {"id": "U1", "kind": "ic", "chip": "74LS00"}, "at": {"x": 660, "y": 420}, "turn": 0}
+    ],
+    "junctions": [
+      {"id": "J1", "at": {"x": 200, "y": 60}},
+      {"id": "J2", "at": {"x": 420, "y": 60}},
+      {"id": "J3", "at": {"x": 420, "y": 340}},
+      {"id": "J4", "at": {"x": 300, "y": 620}},
+      {"id": "J5", "at": {"x": 420, "y": 620}},
+      {"id": "J6", "at": {"x": 520, "y": 460}},
+      {"id": "J7", "at": {"x": 520, "y": 540}},
+      {"id": "J8", "at": {"x": 800, "y": 300}},
+      {"id": "J9", "at": {"x": 800, "y": 340}},
+      {"id": "J10", "at": {"x": 800, "y": 380}},
+      {"id": "J11", "at": {"x": 800, "y": 460}}
+    ],
+    "wires": [
+      {"id": "W1", "from": "V1.a", "to": "J1", "bends": [{"x": 80, "y": 60}]},
+      {"id": "W2", "from": "J1", "to": "J2", "bends": []},
+      {"id": "W3", "from": "J1", "to": "R1.a", "bends": []},
+      {"id": "W4", "from": "R1.b", "to": "D1.a", "bends": []},
+      {"id": "W5", "from": "D1.b", "to": "U1.3", "bends": []},
+      {"id": "W6", "from": "J2", "to": "R2.a", "bends": []},
+      {"id": "W7", "from": "R2.b", "to": "J3", "bends": []},
+      {"id": "W8", "from": "J3", "to": "U1.2", "bends": []},
+      {"id": "W9", "from": "J3", "to": "S1.a", "bends": []},
+      {"id": "W10", "from": "V2.a", "to": "U1.1", "bends": [{"x": 300, "y": 300}]},
+      {"id": "W11", "from": "V1.b", "to": "J4", "bends": [{"x": 80, "y": 620}]},
+      {"id": "W12", "from": "J4", "to": "V2.b", "bends": []},
+      {"id": "W13", "from": "J4", "to": "J5", "bends": []},
+      {"id": "W14", "from": "J5", "to": "S1.b", "bends": []},
+      {"id": "W15", "from": "J5", "to": "J7", "bends": [{"x": 520, "y": 620}]},
+      {"id": "W16", "from": "J7", "to": "J6", "bends": []},
+      {"id": "W17", "from": "J7", "to": "U1.7", "bends": []},
+      {"id": "W18", "from": "J6", "to": "U1.5", "bends": []},
+      {"id": "W19", "from": "J6", "to": "U1.4", "bends": [{"x": 520, "y": 420}]},
+      {"id": "W20", "from": "J2", "to": "J8", "bends": [{"x": 800, "y": 60}]},
+      {"id": "W21", "from": "J8", "to": "U1.14", "bends": []},
+      {"id": "W22", "from": "J8", "to": "J9", "bends": []},
+      {"id": "W23", "from": "J9", "to": "U1.13", "bends": []},
+      {"id": "W24", "from": "J9", "to": "J10", "bends": []},
+      {"id": "W25", "from": "J10", "to": "U1.12", "bends": []},
+      {"id": "W26", "from": "J10", "to": "J11", "bends": []},
+      {"id": "W27", "from": "J11", "to": "U1.10", "bends": []},
+      {"id": "W28", "from": "J11", "to": "U1.9", "bends": [{"x": 800, "y": 500}]}
+    ]
+  }
+}

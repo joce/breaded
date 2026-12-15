@@ -18,10 +18,10 @@ export function instruments<M>(
   const heading = h.div.class("row").children(
     h.h2.children("Inspector"),
     circuit.parts.length || open ? h.button.class("meter-toggle").attr("aria-pressed", open ? "true" : "false")
-      .on("click", !red ? change(defaultMeter(circuit, selected)) : set({ open: !open })).children("Multimeter") : null,
+      .on("click", !open && !red ? change(defaultMeter(circuit, selected)) : set({ open: !open })).children("Multimeter") : null,
   );
   if (!open) return heading;
-  const ids = circuit.parts.map(p => p.id);
+  const ids = circuit.parts.filter(p => p.kind !== "ic").map(p => p.id);
   const options = [...new Set([...circuit.parts.flatMap(pinsOf), ...Object.keys(points)])];
   const npn = circuit.parts.some(p => p.id === branch && p.kind === "npn");
   const select = (name: string, key: "red" | "black" | "branch", items: string[]) => {

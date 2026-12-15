@@ -3,6 +3,7 @@ import { npnBase, traceBoard } from "./board.js";
 import { Device, edit, emptyCircuit, inspect, type Edit } from "./circuit.js";
 import { Point } from "./drawing.js";
 import { Id } from "./identity.js";
+import { type IC, packagePins } from "./packages.js";
 
 export const Board = Schema.Struct({
   id: Id, at: Point, turn: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })), split: Schema.Boolean,
@@ -30,8 +31,38 @@ export function baseHole({ part, a, b }: Mounted): string {
   return npnBase(part.id, a, b);
 }
 
+// A DIP spans the trench. From pin 1, follow the near row, then return
+// along the far row. Store the diagonal corners (pins 1 and 8 on a DIP-14).
+function dipHoles(part: IC, a: string) {
+  const match = /^([^.]+)\.([ef])([1-9]\d*)$/.exec(a);
+  const count = packagePins(part).length / 2;
+  if (!match) throw new Error(`${part.id}.1 cannot use ${a}. Choose row e or f along the center gap.`);
+  const [, board, row, first] = match;
+  const step = row === "e" ? 1 : -1;
+  const columns = Array.from({ length: count }, (_, i) => Number(first) + step * i);
+  if (!columns.every(x => contacts.has(`${row}${x}`))) {
+    const direction = step > 0 ? "lower" : "higher";
+    throw new Error(`${part.id}.1 at ${a} leaves too little room. Choose a ${direction} column number to fit all ${count} columns.`);
+  }
+  const opposite = row === "e" ? "f" : "e";
+  return [...columns.map(x => `${board}.${row}${x}`), ...columns.toReversed().map(x => `${board}.${opposite}${x}`)];
+}
+
+export function mountDip(part: Device, a: string): Mounted {
+  if (part.kind !== "ic") throw new Error(part.id + " is not a DIP.");
+  const holes = dipHoles(part, a);
+  return { part, a, b: holes[holes.length / 2]! };
+}
+
 export function occupiedHoles(item: Mounted): readonly string[] {
-  return item.part.kind === "npn" ? [item.a, baseHole(item), item.b] : [item.a, item.b];
+  const { part, a, b } = item;
+  if (part.kind === "ic") {
+    const holes = dipHoles(part, a);
+    const corner = holes.length / 2;
+    if (b !== holes[corner]) throw new Error(`${part.id}.${corner + 1} at ${b} must be at ${holes[corner]} with pin 1 at ${a}.`);
+    return holes;
+  }
+  return part.kind === "npn" ? [a, baseHole(item), b] : [a, b];
 }
 
 function trace({ boards, parts, jumpers }: Bench) {
@@ -45,7 +76,8 @@ function trace({ boards, parts, jumpers }: Bench) {
     boards: boards.map(({ id, split }) => ({ id, split })),
     jumpers: jumpers.map(({ from, to }) => ({ from, to })),
     packages: parts.map(item => ({
-      id: item.part.id, kind: item.part.kind === "npn" ? "npn" : "leads", holes: occupiedHoles(item),
+      id: item.part.id, kind: item.part.kind === "ic" ? "dip" : item.part.kind === "npn" ? "npn" : "leads",
+      holes: occupiedHoles(item),
       ...(item.part.kind === "led" || item.part.kind === "switch" ? { pitch: 2 } : {}),
     })),
   });
@@ -124,11 +156,14 @@ function place(bench: Bench, item: Mounted, anchor: string, rotate: boolean): Be
 }
 
 export function movePart(bench: Bench, id: string, newA: string): Bench {
-  return place(bench, mounted(bench, id), newA, false);
+  const item = mounted(bench, id);
+  if (item.part.kind === "ic") return replace(bench, item, newA, mountDip(item.part, newA).b);
+  return place(bench, item, newA, false);
 }
 
 export function rotatePart(bench: Bench, id: string): Bench {
   const item = mounted(bench, id);
+  if (item.part.kind === "ic") return replace(bench, item, item.b, item.a);
   try {
     return place(bench, item, item.a, true);
   } catch {

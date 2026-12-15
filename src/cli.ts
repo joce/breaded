@@ -10,6 +10,7 @@ import { defaults, evaluate, parseProject } from "./lesson.js";
 import { measure } from "./measure.js";
 import { advice } from "./advice.js";
 import { simulate } from "./transient.js";
+import { logicTrace } from "./digital.js";
 
 const attempt = <A>(task: () => A) => Effect.try({
   try: task,
@@ -19,13 +20,13 @@ const attempt = <A>(task: () => A) => Effect.try({
 const run = Effect.gen(function* () {
   const args = process.argv.slice(2);
   const mode = args[0]?.startsWith("--") ? args.shift() : undefined;
-  const probes = mode === "--measure" ? args.splice(0, 3) : mode === "--scope" ? args.splice(0, 2) : [];
+  const probes = args.splice(0, mode === "--measure" ? 3 : mode === "--scope" ? 2 : mode === "--logic" ? 1 : 0);
   if (args.length > 1 || (mode && !args.length)) {
     return yield* Effect.fail(new Error("Expected one JSON argument or - for stdin."));
   }
   const input = args[0] === "-" ? yield* attempt(() => readFileSync(0, "utf8")) : args[0];
   if (input === undefined) return evaluate(defaults);
-  if (mode === "--measure" || mode === "--scope") return yield* attempt(() => {
+  if (mode === "--measure" || mode === "--scope" || mode === "--logic") return yield* attempt(() => {
     const value = JSON.parse(input);
     function schematic() {
       const drawing = readDrawing(value).data;
@@ -34,6 +35,7 @@ const run = Effect.gen(function* () {
     }
     const { circuit, report, holes } = value?.kind === "board" || (value?.kind === undefined && Array.isArray(value?.boards))
       ? analyzeBench(readBoard(value).data) : schematic();
+    if (mode === "--logic") return logicTrace(circuit, Number(probes[0]));
     if (mode === "--scope") {
       const dt = Number(probes[0]), steps = Number(probes[1]);
       return { dt, samples: simulate(circuit, dt, steps) };
