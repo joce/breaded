@@ -1,7 +1,8 @@
 import { Effect, Schema } from "effect";
 import { Command } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { checkDrawing } from "./drawing.js";
+import { Files, Offline } from "./files.js";
+import { drawingFile, readDrawing, verifyDependencies } from "./portable.js";
 import { browserStorage, keys, writeDraft } from "./storage.js";
 import { inspector } from "./inspector.js";
 import { paper } from "./paper.js";
@@ -12,7 +13,14 @@ const storageKey = (copy: boolean) => copy ? keys.copy : keys.schematic;
 
 export const restoreSketch = (copy: boolean) => Effect.try(() => {
   const text = browserStorage.getItem(storageKey(copy));
-  return { ...start(text ? checkDrawing(JSON.parse(text)) : undefined), copy, stored: text };
+  try {
+    const file = text === null ? undefined : readDrawing(JSON.parse(text));
+    verifyDependencies(file?.requires ?? []);
+    return { ...start(file?.data), copy, stored: text, requires: file?.requires ?? [] };
+  } catch (error) {
+    return { ...start(), copy, saved: false, recovery: true, stored: text,
+      notice: "Restore a backup or missing library in Files. " + String(error).slice(0, 120) };
+  }
 }).pipe(Effect.orElseSucceed(() => ({
   ...start(), copy, saved: false, notice: "Could not load the saved drawing. Check browser storage.",
 })));
@@ -88,12 +96,13 @@ function historyButton(h: H, label: string, message: Action, enabled: boolean) {
 
 export const Editor = Html.component({ name: "Schematic", props: Sketch, model: Sketch, message: Action }).make({
   init: $ => $.props.drawing.symbols.length ? $.set($.props).run(Measure.make({ delta: 0 })) : $.props,
-  subscriptions: () => [HtmlSubscription.onDocument("keydown", keyboard, { preventDefault: true })],
+  subscriptions: $ => $.model.filing ? [] : [HtmlSubscription.onDocument("keydown", keyboard, { preventDefault: true })],
   update: ($, action) => {
     if (action._tag === "View") return $.run(Measure.make({ delta: action.delta }));
     const next = updateSketch($.model, action);
-    return next.drawing === $.model.drawing ? next : $.set(next).run(SaveDrawing.make({
-      text: JSON.stringify(next.drawing), copy: next.copy, stored: next.stored,
+    if (action._tag === "Imported") return $.set(next).run(Measure.make({ delta: 0 }));
+    return next.drawing === $.model.drawing || next.recovery ? next : $.set(next).run(SaveDrawing.make({
+      text: JSON.stringify(drawingFile(next.drawing, next.requires)), copy: next.copy, stored: next.stored,
     }));
   },
   view: (h, m) => {
@@ -105,6 +114,14 @@ export const Editor = Html.component({ name: "Schematic", props: Sketch, model: 
         h.a.class("brand").attr("href", "./").children(h.img.attrs({ src: "/toast.svg", alt: "" }), "Breaded"),
         h.div.class("editor-name").children(m.copy ? "Board copy" : "My schematic", h.small.children(m.saved ? "Local draft" : "Unsaved")),
         h.div.class("edit-actions").children(
+          Offline(h, {}),
+          Files(h, {
+            props: { project: drawingFile(m.drawing, m.requires), copy: m.copy, stored: m.stored },
+            onEmit: event => event._tag === "Visible" ? Action.Files({ open: event.open })
+              : event.file.kind === "schematic" ? Action.Imported({
+                drawing: event.file.data, requires: event.file.requires, stored: event.stored,
+              }) : undefined,
+          }),
           historyButton(h, "Undo", Action.Undo(), !!m.past.length || !!m.pending),
           historyButton(h, "Redo", Action.Redo(), !!m.future.length),
           historyButton(h, "Clear", Action.Clear(), !empty),

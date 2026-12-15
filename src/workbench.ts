@@ -15,6 +15,8 @@ export const Workbench = Schema.Struct({
   hover: Schema.String, contact: Schema.String, drag: Schema.NullOr(Drag),
   offset: Point, zoom: Schema.Finite, notice: Schema.String, saved: Schema.Boolean,
   replacing: Schema.Boolean, hasCopy: Schema.Boolean,
+  filing: Schema.Boolean, requires: Schema.Array(Schema.String), stored: Schema.NullOr(Schema.String),
+  conflict: Schema.Boolean, recovery: Schema.Boolean,
 });
 export type Workbench = typeof Workbench.Type;
 export const Act = UiSchema.TaggedEnum({
@@ -23,7 +25,9 @@ export const Act = UiSchema.TaggedEnum({
   Up: { point: Point }, Clear: {}, Cancel: {}, Rotate: {}, Flip: {}, Split: {}, Delete: {},
   Color: { color: Color }, ResetRoute: {}, Bend: {}, Toggle: {}, Value: { value: Schema.Finite },
   Undo: {}, Redo: {}, View: { delta: Schema.Finite }, Resize: { delta: Schema.Finite, size: Point },
-  Saved: { success: Schema.Boolean },
+  Saved: { result: Schema.Literals(["saved", "conflict", "blocked"]), text: Schema.String },
+  Files: { open: Schema.Boolean },
+  Imported: { bench: Bench, requires: Schema.Array(Schema.String), stored: Schema.String },
   Generate: {}, Replace: {}, CopyError: {}, Copied: {},
 });
 export type Act = typeof Act.Type;
@@ -32,6 +36,7 @@ export function initialBench(bench = emptyBench()): Workbench {
   return {
     bench, past: [], future: [], selected: "", tool: "select", resume: "select", first: "", hover: "", contact: "",
     color: "green", drag: null, offset: { x: 0, y: 0 }, zoom: 1, notice: "", saved: true, replacing: false, hasCopy: false,
+    filing: false, requires: [], stored: null, conflict: false, recovery: false,
   };
 }
 
@@ -130,7 +135,14 @@ function step(m: Workbench, act: Act): Workbench {
   const mounted = b.parts.find(p => p.part.id === selected);
   switch (act._tag) {
     case "Motion": return { ...m, hover: act.hover, drag: m.drag && { ...m.drag, end: act.point } };
-    case "Saved": return { ...m, saved: act.success };
+    case "Saved": return {
+      ...m, replacing: false, saved: act.result === "saved", conflict: act.result === "conflict",
+      stored: act.result === "saved" ? act.text : m.stored,
+    };
+    case "Files": return { ...m, filing: act.open };
+    case "Imported": return {
+      ...initialBench(act.bench), stored: act.stored, requires: act.requires, hasCopy: m.hasCopy,
+    };
     case "View": return m;
     case "Resize": return resize(m, act.size, act.delta);
     case "Generate": return m;

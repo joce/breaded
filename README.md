@@ -24,11 +24,35 @@ Compare `c17` (the resistor output), `top-3` (the return rail) and `j1`
 (a floating strip). The rings show the contacts linked by strips and
 jumpers. Two separate groups can have equal voltage.
 
-The browser saves one experiment automatically on this device and origin.
+The browser saves the experiment automatically on this device and origin.
 **Export** lets you copy or download the settings as JSON. Use the folder button to load
 a file or paste its contents. The application needs no backend or external
-assets. Keep the local server running to reload it. Offline installation
-and library storage are tracked in [#8](https://github.com/joce/breaded/issues/8).
+assets. For offline use, open the production build as described below.
+
+## Work offline and back up your projects
+
+Run `npm run build`, then `npm start`. Visit the printed local address
+in a normal browser profile. The production build caches the app and its
+assets after the first successful visit. Once **Offline ready** appears,
+bookmark that address. Return to the same address and port in the same
+profile to use Breaded without the server. Localhost and HTTPS support
+this feature. The development server keeps live updates enabled and
+uses a separate origin.
+
+In either editor, open **Files**. Use **Project** to download your draft
+or **IC library** to back up chip definitions. Choose **Import…** to
+restore a file or paste JSON. Importing replaces the current draft and
+clears undo history. Back up first. Each version 1 editor project contains
+its `kind` (`board` or `schematic`), `version`, `requires` list of chip IDs
+and `data`. Files can be up to 2 MiB. To keep drawings renderable the
+editor accepts up to 24,000 combined holes, parts, junctions, wires and bends.
+First light uses its own small settings file.
+
+Try the [XOR example](examples/xor.breaded.json) and read the
+[library guide](docs/library.md). Import any required library before its
+projects. Browser storage can be cleared or evicted. If a draft reports a
+conflict, export your local edits before reloading. Downloaded files are
+independent of the browser cache.
 
 ## Draw your own schematic
 

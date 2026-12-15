@@ -91,7 +91,8 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
         h.li.children("Select D1. Expect 9.09 mA. Remove the last jumper, check for zero current and choose Undo."),
       ),
     ),
-    m.notice || !m.saved ? note(m.notice || "Your work is unsaved. Keep this tab open.") : null,
+    m.notice || !m.saved ? note(m.notice || (m.conflict ? "A newer board is saved. Export your edits before reloading."
+      : "Your work is unsaved. Keep this tab open.")) : null,
     b.boards.length ? h.select.attr("aria-label", "Inspect item").value(selected)
       .on("input", ({ value }) => Act.Pick({ id: value })).children(
         h.option.attr("value", "").children("Workbench overview"),

@@ -7,24 +7,22 @@ import { breadboard, schematic } from "./diagrams.js";
 import { holeNets, probe } from "./first-light.js";
 import { Editor, restoreSketch } from "./editor.js";
 import { BenchEditor, restoreBench } from "./bench-editor.js";
+import { Offline } from "./files.js";
+import { browserStorage, keys, writeDraft } from "./storage.js";
 
-const key = "breaded.first-light.v1";
+const Initial = Schema.Struct({ project: Schema.NullOr(Project), stored: Schema.NullOr(Schema.String) });
 const Model = Schema.Struct({
   project: Project, guide: Schema.Boolean, saved: Schema.Boolean,
+  stored: Schema.NullOr(Schema.String), blocked: Schema.Boolean,
   importing: Schema.Boolean, draft: Schema.String, invalid: Schema.Boolean,
   exporting: Schema.Boolean, copyStatus: Schema.String,
   probing: Schema.Boolean, hole: Schema.String,
 });
 
-function load(): Project | undefined {
-  try {
-    const text = localStorage.getItem(key);
-    return text === null ? defaults : parseProject(text);
-  } catch {
-    // Never overwrite an unreadable draft just by visiting the page.
-    return undefined;
-  }
-}
+const restoreLesson = Effect.try(() => {
+  const stored = browserStorage.getItem(keys.lesson);
+  return { project: stored === null ? defaults : parseProject(stored), stored };
+}).pipe(Effect.orElseSucceed(() => ({ project: null, stored: null })));
 
 const Download = Command.make("Download", { args: Project }, project =>
   HtmlFiles.download(new File([JSON.stringify(project, null, 2)], "first-light.breaded.json", {
@@ -50,16 +48,15 @@ const ReadProject = Command.make("ReadProject", {
   }),
 ));
 
-const Save = Command.make("SaveProject", { args: Project }, project =>
-  Effect.sync(() => {
-    try {
-      localStorage.setItem(key, JSON.stringify(project));
-      return Message.SaveResult({ saved: true });
-    } catch {
-      return Message.SaveResult({ saved: false });
-    }
-  }),
-);
+const Save = Command.make("SaveProject", {
+  args: { project: Project, stored: Schema.NullOr(Schema.String), importing: Schema.Boolean },
+}, ({ project, stored, importing }) => {
+  const text = JSON.stringify(project);
+  return writeDraft(keys.lesson, text, stored).pipe(Effect.map(result => {
+    if (importing) return result === "saved" ? Message.Imported({ project, stored: text }) : Message.ImportBlocked();
+    return Message.SaveResult({ saved: result === "saved", stored: result === "saved" ? text : stored });
+  }));
+});
 
 type H = Html.H<Message>;
 const icons = {
@@ -94,6 +91,7 @@ function header(h: H, project: Project, saved: boolean) {
       h.a.class("editor-link").attr("href", "?editor=board").children("Wire board")),
     h.nav.attr("aria-label", "Circuit view").children(view("breadboard", "Breadboard"), view("schematic", "Schematic")),
     h.div.class("files").children(
+      Offline(h, {}),
       h.span.class(saved ? "saved" : "unsaved").children(saved ? icon(h, "save") : icon(h, "warn"), saved ? "Saved locally" : "Unsaved"),
       h.button.attrs({ title: "Load project JSON", "aria-label": "Load project JSON" })
         .on("click", Message.ShowImport()).children(icon(h, "open")),
@@ -189,18 +187,19 @@ function controls(h: H, r: Experiment) {
   );
 }
 
-const App = Html.component({ name: "FirstLight", model: Model, message: Message }).make({
+const App = Html.component({ name: "FirstLight", props: Initial, model: Model, message: Message }).make({
   init: ($) => {
-    const project = load();
+    const { project, stored } = $.props;
     const initial = $.set({
-      project: project ?? defaults, guide: false, saved: false, draft: "", importing: false,
+      project: project ?? defaults, stored, blocked: false, guide: false, saved: false, draft: "", importing: false,
       invalid: false, exporting: false, copyStatus: "", probing: false, hole: "B1.c17",
     });
-    return project ? initial.run(Save.make(project)) : initial;
+    return project ? initial.run(Save.make({ project, stored, importing: false })) : initial;
   },
   update: ($, msg) => {
     const p = $.model.project;
-    const apply = (project: Project) => $.evolve({ project, importing: false, draft: "", invalid: false }).run(Save.make(project));
+    const apply = (project: Project) => $.evolve({ project, importing: false, draft: "", invalid: false })
+      .run(Save.make({ project, stored: $.model.stored, importing: false }));
     switch (msg._tag) {
       case "ChangeView": return apply({ ...p, view: msg.view });
       case "ToggleSwitch": return apply({ ...p, closed: !p.closed });
@@ -211,8 +210,11 @@ const App = Html.component({ name: "FirstLight", model: Model, message: Message 
       case "ToggleProbe": return $.evolve({ probing: !$.model.probing });
       case "Probe": return Object.hasOwn(holeNets(p.reversed), msg.hole) ? $.evolve({ hole: msg.hole }) : $.model;
       case "Reset": return apply({ ...defaults, view: p.view });
-      case "SaveResult": return $.evolve({ saved: msg.saved });
-      case "ShowImport": return $.evolve({ importing: true });
+      case "SaveResult": return $.evolve({ saved: msg.saved, stored: msg.stored });
+      case "ShowImport": return $.evolve({ importing: true, blocked: false });
+      case "Imported": return $.evolve({ project: msg.project, stored: msg.stored, importing: false, draft: "",
+        saved: true, blocked: false, invalid: false });
+      case "ImportBlocked": return $.evolve({ blocked: true, invalid: false });
       case "ShowExport": return $.evolve({ exporting: true, copyStatus: "" });
       case "Download": return $.run(Download.make(p));
       case "Copy": return $.run(Copy.make(p));
@@ -221,10 +223,10 @@ const App = Html.component({ name: "FirstLight", model: Model, message: Message 
         ? $.evolve({ draft: "", invalid: false }).run(ReadProject.make({ file: msg.file }))
         : $.evolve({ draft: "", invalid: true }).run(Command.interrupt(ReadProject));
       case "FileFailed": return $.evolve({ invalid: true });
-      case "EditImport": return $.evolve({ draft: msg.text, invalid: false });
+      case "EditImport": return $.evolve({ draft: msg.text, invalid: false, blocked: false });
       case "Cancel": return $.evolve({ exporting: false, importing: false, invalid: false, draft: "" }).run(Command.interrupt(ReadProject));
       case "Load": {
-        try { return apply(parseProject($.model.draft)); }
+        try { return $.run(Save.make({ project: parseProject($.model.draft), stored: $.model.stored, importing: true })); }
         catch { return $.evolve({ invalid: true }); }
       }
     }
@@ -269,6 +271,7 @@ const App = Html.component({ name: "FirstLight", model: Model, message: Message 
           .on("input", ({ files }) => files[0] ? Message.ChoseFile({ file: files[0] }) : undefined) : null,
         h.textarea.attr("aria-label", "Project JSON").value(model.draft).on("input", ({ value }) => Message.EditImport({ text: value })),
         model.invalid ? h.p.attr("role", "alert").children("Use a valid version 1 First light project up to 16 KB.") : null,
+        model.blocked ? h.p.attr("role", "alert").children("Import failed. Check browser storage or reload the newer draft. Your current experiment is unchanged.") : null,
         h.div.class("row").children(h.button.on("click", Message.Cancel()).children("Cancel"),
           h.button.class("primary").on("click", Message.Load()).children("Load project")),
       ),
@@ -286,5 +289,5 @@ if (editor === "board") {
   document.title = copy ? "Board copy · Breaded" : "My schematic · Breaded";
   Effect.runFork(Effect.flatMap(restoreSketch(copy), initial => Layer.launch(BrowserHost.mount(Editor, initial, container))));
 } else {
-  Effect.runFork(Layer.launch(BrowserHost.mount(App, {}, container)));
+  Effect.runFork(Effect.flatMap(restoreLesson, initial => Layer.launch(BrowserHost.mount(App, initial, container))));
 }

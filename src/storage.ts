@@ -5,6 +5,7 @@ export const keys = {
   copy: "breaded.board-copy.v1",
   schematic: "breaded.schematic.v1",
   lesson: "breaded.first-light.v1",
+  library: "breaded.library.v1",
 } as const;
 
 export type StoragePort = Pick<Storage, "getItem" | "setItem">;

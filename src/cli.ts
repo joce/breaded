@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { Effect } from "effect";
 import { traceBoard } from "./board.js";
-import { analyzeBench, checkBench } from "./bench.js";
+import { analyzeBench } from "./bench.js";
+import { drawingFile, readBoard, readDrawing } from "./portable.js";
 import { fromBoard } from "./convert.js";
 import { edit, emptyCircuit, inspect } from "./circuit.js";
-import { checkDrawing, compileDrawing, nets } from "./drawing.js";
+import { compileDrawing, nets } from "./drawing.js";
 import { defaults, evaluate, parseProject } from "./lesson.js";
 
 const attempt = <A>(task: () => A) => Effect.try({
@@ -21,10 +22,15 @@ const run = Effect.gen(function* () {
   const input = args[0] === "-" ? yield* attempt(() => readFileSync(0, "utf8")) : args[0];
   if (input === undefined) return evaluate(defaults);
   if (mode === "--trace") return yield* attempt(() => traceBoard(JSON.parse(input)));
-  if (mode === "--bench") return yield* attempt(() => analyzeBench(checkBench(JSON.parse(input))));
-  if (mode === "--convert") return yield* attempt(() => fromBoard(checkBench(JSON.parse(input))));
+  if (mode === "--bench") return yield* attempt(() => analyzeBench(readBoard(JSON.parse(input)).data));
+  if (mode === "--convert") return yield* attempt(() => {
+    const value = JSON.parse(input);
+    const { data, requires } = readBoard(value);
+    const drawing = fromBoard(data);
+    return value.kind === "board" ? drawingFile(drawing, requires) : drawing;
+  });
   if (mode === "--schematic") return yield* attempt(() => {
-    const drawing = checkDrawing(JSON.parse(input));
+    const drawing = readDrawing(JSON.parse(input)).data;
     const circuit = compileDrawing(drawing);
     return { circuit, nets: nets(drawing), ...inspect(circuit) };
   });
