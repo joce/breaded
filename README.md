@@ -21,6 +21,10 @@ Open the [NAND indicator](docs/logic.md) to see why a low output lights
 an LED. Place a 74LS00 across the breadboard gap and use the logic analyzer
 to see the nanoseconds between an input edge and its effect.
 
+Try the [555 timer](docs/timer.md) to turn a capacitor into a clock.
+Change a resistor to stretch the high part of a pulse, then compare a
+bouncing button with a debounced single step.
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run

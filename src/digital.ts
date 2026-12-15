@@ -3,6 +3,8 @@ import { prepare, type Part, type Reading } from "./dc.js";
 import { nand, simulateLogic, type Drive, type Gate, type Level } from "./logic.js";
 import { ls00Gates, packagePins, type IC } from "./packages.js";
 import { compileChip } from "./combinational.js";
+import { oscillator, type Capacitor, type Oscillator } from "./astable.js";
+import { timerEdges, type Manual } from "./timer.js";
 
 export type LogicFrame = { time: number; pins: Record<string, Level> };
 type Supply = Extract<Device, { kind: "source" }> & { a: string; b: string };
@@ -12,6 +14,7 @@ const ttl = (v: number): Level => v <= 0.8 + margin ? "0" : v >= 2 - margin ? "1
 
 function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
   const pin = (n: number) => part.id + "." + n;
+  if (part.chip === "NE555") return [];
   if (part.chip !== "74LS00") {
     const behavior = compileChip(part.chip);
     const inputs = behavior.inputs.map(n => net(pin(n)));
@@ -51,6 +54,7 @@ function compile(circuit: Circuit) {
   const diagnostics: Diagnostic[] = [];
   const chips = parts.filter(p => p.kind === "ic");
   const supplies: Supply[] = [], resistors: Part[] = [];
+  const capacitors: Capacitor[] = [];
   let led: (Part & { kind: "led" }) | undefined;
   for (const part of parts) {
     if (part.kind === "ic") continue;
@@ -63,6 +67,7 @@ function compile(circuit: Circuit) {
     switch (part.kind) {
       case "switch": break;
       case "source": supplies.push({ ...part, a, b }); break;
+      case "capacitor": capacitors.push({ ...part, a, b }); break;
       case "resistor": resistors.push({ ...part, a, b, ohms: part.ohms * (1 + (part.deviation ?? 0)) }); break;
       case "led":
         if (led) throw new Error("Use a single indicator LED in a logic circuit.");
@@ -74,13 +79,19 @@ function compile(circuit: Circuit) {
   const ground = supplies[0]?.b;
   if (supplies.some(s => s.b !== ground)) throw new Error("Connect every supply’s negative terminal to the same ground.");
   const gates: Gate[] = [];
+  const clocks: Oscillator[] = [];
+  const unpowered = new Set<string>();
   const terminals = chips.flatMap(chip => {
-    const labels = packagePins(chip).map(p => ({ ...p, pin: chip.id + "." + p.number, part: chip.id }));
+    return packagePins(chip).map(p => ({ ...p, pin: chip.id + "." + p.number, part: chip.id }));
+  });
+  const components = [...supplies, ...resistors, ...capacitors, ...(led ? [led] : [])];
+  for (const chip of chips) {
+    const labels = terminals.filter(p => p.part === chip.id);
     const positive = labels.find(p => p.role === "power");
     const negative = labels.find(p => p.role === "ground");
     if (!positive && !negative) {
       gates.push(...gatesFor(chip, net));
-      return labels;
+      continue;
     }
     if (!positive || !negative) throw new Error(chip.id + " needs power and ground together.");
     const power = positive.pin, gnd = negative.pin;
@@ -89,26 +100,40 @@ function compile(circuit: Circuit) {
     const supply = sources[0];
     if (vcc !== ground && net(gnd) === ground && sources.length === 1 && supply && !supply.pulse &&
         supply.volts >= 4.75 && supply.volts <= 5.25) {
-      gates.push(...gatesFor(chip, net));
+      if (chip.chip === "NE555") {
+        clocks.push(oscillator(chip.id, supply.volts, net, components, terminals));
+      } else gates.push(...gatesFor(chip, net));
     } else {
+      if (chip.chip === "NE555") unpowered.add(chip.id);
       diagnostics.push({ code: "MissingPower", part: chip.id, pin: net(gnd) === ground ? power : gnd,
         message: "Connect " + power + " (" + positive.name + ") directly to a steady 4.75–5.25 V supply and " +
           gnd + " (" + negative.name + ") to its negative terminal." });
     }
-    return labels;
-  });
+  }
+  const missingTimer = unpowered.size > 0;
+  for (const c of capacitors) {
+    if (clocks.some(o => c === o.capacitor || c === o.bypass)) continue;
+    // Removing a rail jumper can isolate the chip, C and its ground
+    // together. Preserve MissingPower for that circuit without hiding
+    // capacitive loads on other digital pins.
+    const touches = (pin: string) => net(pin) === c.a || net(pin) === c.b;
+    if (terminals.some(p => unpowered.has(p.part) && [2, 5, 6].includes(p.number) && touches(p.pin))
+        && !terminals.some(p => p.role === "output" && touches(p.pin))) continue;
+    throw new Error("Use " + c.id + " only as a 555 timing or control capacitor in a logic circuit.");
+  }
+  const outputs = [...gates, ...clocks];
   // Two ideal sources in parallel cannot tell us individual currents.
   // Keep each driver for the logic resolver, even across a short.
   const direct = new Set([ground, ...supplies.map(s => s.a)]);
   const parallel = direct.size <= supplies.length;
   if (parallel) diagnostics.push({ code: "SolverError", message: "Separate shorted or parallel voltage sources to measure current." });
-  for (const gate of gates) if (direct.has(gate.net)) {
+  for (const gate of outputs) if (direct.has(gate.net)) {
     diagnostics.push({ code: "SolverError", pin: gate.pin, net: gate.net,
       message: gate.pin + " is wired directly to a supply rail. Disconnect the output from the rail." });
   }
   // Passive loads may influence a distinct input. A one-way solve cannot
   // infer that threshold from the supplies alone. Stop at stiff rails.
-  const driven = new Set(gates.map(g => g.net));
+  const driven = new Set(outputs.map(g => g.net));
   const dependent = new Set([...driven].filter(node => !direct.has(node)));
   const loads = led ? [...resistors, led] : resistors;
   for (const node of dependent) {
@@ -124,15 +149,24 @@ function compile(circuit: Circuit) {
       throw new Error(p.pin + " receives a gate output through a load. Use a direct wire between logic pins.");
     }
   }
-  return { net, terminals, supplies, ground, gates, direct, parallel, resistors, led, diagnostics };
+  return { net, terminals, supplies, ground, gates, clocks, outputs, missingTimer, direct, parallel, resistors, led, diagnostics };
 }
 type Network = ReturnType<typeof compile>;
 
 // Integer edge times are rounded from seconds once per period and high interval.
 // No dependence on display refresh or on the analog scope's sample spacing.
-function inputs(n: Network, until: number, dc: boolean) {
+function inputs(n: Network, until: number, dc: boolean, manual?: Manual) {
   const drives: Drive[] = [];
+  if (manual && !n.clocks.some(o => o.timer.id === manual.target)) {
+    throw new Error("Choose a powered NE555 for the manual pulse.");
+  }
   if (!n.ground) return drives;
+  for (const { timer, net, pin } of n.clocks) {
+    for (const edge of timerEdges(timer, dc ? 0 : until, manual)) {
+      if (drives.length >= 4096) throw new Error("Too many clock edges. Shorten the logic trace.");
+      drives.push({ ...edge, net, pin });
+    }
+  }
   const changes = new Map<number, Map<string, number>>();
   function schedule(s: Supply, time: number, volts: number) {
     if (drives.length >= 4096) throw new Error("Too many input edges. Shorten the logic trace.");
@@ -154,7 +188,7 @@ function inputs(n: Network, until: number, dc: boolean) {
     }
   }
   // Determine weak pulls and divider levels before attaching the output loads.
-  const nodes = new Set(n.terminals.map(p => n.net(p.pin)).filter(name => !n.direct.has(name)));
+  const nodes = new Set(n.terminals.filter(p => p.role !== "analog").map(p => n.net(p.pin)).filter(name => !n.direct.has(name)));
   if (n.resistors.length && !n.parallel && nodes.size) {
     const bias = prepare([...n.supplies, ...n.resistors], n.ground, 0);
     const volts = new Map<string, number>();
@@ -173,10 +207,10 @@ function inputs(n: Network, until: number, dc: boolean) {
   return drives;
 }
 
-function run(n: Network, until: number, dc: boolean) {
+function run(n: Network, until: number, dc: boolean, manual?: Manual) {
   if (!Number.isSafeInteger(until) || until < 0) throw new Error("Use a nonnegative whole number of nanoseconds.");
   const { net, gates, terminals, diagnostics } = n;
-  const result = simulateLogic(gates, inputs(n, until, dc), until);
+  const result = simulateLogic(gates, inputs(n, until, dc, manual), until);
   if (result.frames.length * terminals.length > 2_000_000) {
     throw new Error("Too many pin readings. Shorten the logic trace.");
   }
@@ -184,8 +218,9 @@ function run(n: Network, until: number, dc: boolean) {
     const owner = terminals.find(p => net(p.pin) === warning.net);
     diagnostics.push({ ...warning, ...(owner ? { part: owner.part, pin: owner.pin } : {}) });
   }
+  const digital = terminals.filter(p => p.role !== "analog");
   const frames = result.frames.map(({ time, levels }) => ({
-    time, pins: Object.fromEntries(terminals.map(p => {
+    time, pins: Object.fromEntries(digital.map(p => {
       const name = net(p.pin);
       return [p.pin, Object.hasOwn(levels, name) ? levels[name]! : "Z"] as const;
     })),
@@ -204,20 +239,32 @@ function run(n: Network, until: number, dc: boolean) {
   return { frames, diagnostics, levels: result.frames.at(-1)!.levels };
 }
 
-export function logicTrace(circuit: Circuit, until: number) {
+export function logicTrace(circuit: Circuit, until: number, manual?: Manual) {
   const n = compile(circuit);
   if (!n.terminals.length) throw new Error("Place an IC to trace logic.");
-  const { frames, diagnostics } = run(n, until, false);
-  return { unit: "ns", until, frames, diagnostics };
+  const { frames, diagnostics } = run(n, until, false, manual);
+  return { unit: "ns", until, frames, diagnostics, timers: n.clocks.map(o => o.timer) };
 }
 
 // One-way mixed model. Drive the load at typical TTL output voltages, then
 // measure its current. Never invent an analog voltage for an unknown output.
 function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Reading | null {
-  if (!n.ground || n.parallel) return null;
+  if (!n.ground || n.parallel || n.missingTimer) return null;
   // Restore the two sides of each switch so its branch current is measurable.
   const ends = (id: string) => ({ a: circuit.connections[id + ".a"]!, b: circuit.connections[id + ".b"]! });
   const branches: Part[] = [...n.supplies, ...n.resistors].map(p => ({ ...p, ...ends(p.id) }));
+  // Snapshot at startup. Hold C at its initial voltage, represent the
+  // control divider by its unloaded potential, and ground DISCH only
+  // when the internal discharge switch conducts.
+  for (const { timer, capacitor } of n.clocks) {
+    const pin = (number: number) => circuit.connections[timer.id + "." + number];
+    branches.push({ ...capacitor, ...ends(capacitor.id) });
+    const control = timer.id + ".5";
+    branches.push({ kind: "source", id: control, a: pin(5) ?? "@" + control, b: pin(1)!, volts: timer.volts * 2 / 3 });
+    if (timerEdges(timer, 0)[0]!.value === "0") {
+      branches.push({ kind: "source", id: timer.id + ".7", a: pin(7)!, b: pin(1)!, volts: 0 });
+    }
+  }
   const switches = circuit.parts.filter(p => p.kind === "switch");
   for (const p of switches) {
     const { a, b } = ends(p.id);
@@ -227,7 +274,7 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
   const outputs = new Map<string, Level>();
   const loads = new Set([...n.resistors, ...(n.led ? [n.led] : [])].flatMap(p => [p.a, p.b]));
   const unloaded = new Map<string, number>();
-  for (const gate of n.gates) {
+  for (const gate of n.outputs) {
     const value = levels[gate.net]!;
     if (n.direct.has(gate.net)) return null;
     if (used.has(gate.net)) {
@@ -277,7 +324,7 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
       message: pin + " exceeds the modeled " + limit + " mA output limit. Increase the load resistance.",
     });
   }
-  for (const gate of n.gates) {
+  for (const gate of n.outputs) {
     const v = unloaded.get(gate.net);
     if (v === undefined) continue;
     solution.volts.set(gate.net, v);
@@ -288,6 +335,7 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
     if (v !== undefined) solution.volts.set(name, v);
   }
   for (const p of switches) if (!p.closed || unloaded.has(n.net(p.id + ".a"))) solution.amps.set(p.id, 0);
+  for (const { bypass } of n.clocks) if (bypass) solution.amps.set(bypass.id, 0);
   return {
     volts: Object.fromEntries(solution.volts),
     amps: Object.fromEntries(solution.amps), warnings: n.diagnostics.map(d => d.message),

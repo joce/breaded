@@ -23,8 +23,9 @@ export const Definition = Chip.check(Schema.makeFilter(chip => {
   catch (error) { return error instanceof Error ? error.message : "Invalid IC."; }
   return undefined;
 }));
+export const ChipChoice = Schema.Union([Schema.Literals(["74LS00", "NE555"]), Definition]);
 export const Device = Schema.Union([
-  Schema.Struct({ id: Id, kind: Schema.Literal("ic"), chip: Schema.Union([Schema.Literal("74LS00"), Definition]) }),
+  Schema.Struct({ id: Id, kind: Schema.Literal("ic"), chip: ChipChoice }),
   Schema.Struct({ ...junction, kind: Schema.Literal("diode"), ideality: Positive }),
   Schema.Struct({ ...junction, kind: Schema.Literal("npn"), beta: Positive, reverseBeta: Positive }),
   Schema.Struct({ id: Id, kind: Schema.Literal("source"), volts: Schema.Finite, pulse: Schema.optionalKey(Pulse) }),

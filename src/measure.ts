@@ -28,7 +28,7 @@ export function measure(
   const reading = report.measurements;
   function potential(point: string) {
     const net = Object.hasOwn(circuit.connections, point) ? circuit.connections[point]
-      : report.logic && Object.hasOwn(report.logic.pins, point) ? "@" + point
+      : reading && Object.hasOwn(reading.volts, "@" + point) ? "@" + point
       : Object.hasOwn(points, point) ? points[point] : undefined;
     if (!reading || net === undefined || !Object.hasOwn(reading.volts, net)) return null;
     return reading.volts[net] ?? null;

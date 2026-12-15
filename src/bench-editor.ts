@@ -70,7 +70,7 @@ type H = Html.H<Act>;
 const tools: readonly [Exclude<Tool, "move" | "from" | "to">, string][] = [
   ["select", "Select"], ["pan", "Pan"], ["source", "Supply"], ["switch", "Switch"],
   ["resistor", "Resistor"], ["capacitor", "Capacitor"], ["led", "LED"], ["diode", "Diode"], ["npn", "NPN"],
-  ["ic", "74LS00"], ["jumper", "Jumper"],
+  ["ic", "74LS00"], ["ic", "NE555"], ["jumper", "Jumper"],
 ];
 
 function toolbar(h: H, m: Workbench) {
@@ -80,7 +80,9 @@ function toolbar(h: H, m: Workbench) {
   return h.div.class("toolstrip").attr("aria-label", "Breadboard tools").children(
     h.button.on("click", Act.AddBoard()).children(icon("M3 4H21V20H3ZM6 8H18M6 12H18M6 16H18M22 12H32M27 7V17"), "Board"),
     ...tools.map(([tool, label]) => {
-      const btn = h.button.attr("aria-pressed", m.tool === tool && !(tool === "ic" && m.custom) ? "true" : "false").on("click", Act.Tool({ tool }));
+      const active = m.tool === tool && (tool !== "ic" || (m.custom ?? "74LS00") === label);
+      const btn = h.button.attr("aria-pressed", active ? "true" : "false")
+        .on("click", label === "NE555" ? Act.PlaceChip({ chip: label }) : Act.Tool({ tool }));
       return (m.bench.boards.length ? btn : btn.attr("disabled", "")).children(
         tool === "jumper" ? icon("M6 18V7Q6 5 8 5H24Q26 5 26 7V18M3 19H9M23 19H29") : paletteIcon(h, tool),
         label,

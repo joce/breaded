@@ -1,0 +1,32 @@
+{
+  "kind": "board",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "boards": [
+      {"id": "B1", "at": {"x": 0, "y": 0}, "turn": 0, "split": false}
+    ],
+    "parts": [
+      {"part": {"id": "V1", "kind": "source", "volts": 5}, "a": "B1.top+4", "b": "B1.top-1"},
+      {"part": {"id": "U1", "kind": "ic", "chip": "NE555"}, "a": "B1.e10", "b": "B1.f13"},
+      {"part": {"id": "R1", "kind": "resistor", "ohms": 10000}, "a": "B1.i5", "b": "B1.i11"},
+      {"part": {"id": "R2", "kind": "resistor", "ohms": 22000}, "a": "B1.h11", "b": "B1.h17"},
+      {"part": {"id": "C1", "kind": "capacitor", "farads": 0.000001, "initial": 0}, "a": "B1.c11", "b": "B1.c6"},
+      {"part": {"id": "U2", "kind": "ic", "chip": {"id": "Invert", "name": "Clock inverter", "pins": [{"name": "A", "number": 1, "role": "input"},{"name": "GND", "number": 2, "role": "ground"},{"name": "VCC", "number": 3, "role": "power"},{"name": "Y", "number": 4, "role": "output"}], "model": {"kind": "gates", "gates": [{"op": "not", "inputs": ["A"], "output": "Y"}]}}}, "a": "B1.e22", "b": "B1.f23"}
+    ],
+    "jumpers": [
+      {"id": "W1", "from": "B1.top+5", "to": "B1.j5", "color": "red", "bends": []},
+      {"id": "W2", "from": "B1.top+10", "to": "B1.j10", "color": "red", "bends": []},
+      {"id": "W3", "from": "B1.j12", "to": "B1.j17", "color": "green", "bends": []},
+      {"id": "W4", "from": "B1.g12", "to": "B1.d11", "color": "green", "bends": [{"x": -20, "y": -60},{"x": -20, "y": 60}]},
+      {"id": "W5", "from": "B1.a6", "to": "B1.bottom-5", "color": "blue", "bends": []},
+      {"id": "W6", "from": "B1.b10", "to": "B1.bottom-10", "color": "black", "bends": []},
+      {"id": "W7", "from": "B1.a13", "to": "B1.bottom+13", "color": "red", "bends": []},
+      {"id": "W8", "from": "B1.b12", "to": "B1.b22", "color": "violet", "bends": []},
+      {"id": "W9", "from": "B1.a23", "to": "B1.bottom-23", "color": "black", "bends": []},
+      {"id": "W10", "from": "B1.j23", "to": "B1.top+23", "color": "red", "bends": []},
+      {"id": "W11", "from": "B1.top+28", "to": "B1.bottom+28", "color": "red", "bends": [{"x": 294, "y": -185},{"x": 294, "y": 185}]},
+      {"id": "W12", "from": "B1.top-29", "to": "B1.bottom-29", "color": "blue", "bends": [{"x": 320, "y": -160},{"x": 320, "y": 160}]}
+    ]
+  }
+}

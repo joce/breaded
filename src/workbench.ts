@@ -4,7 +4,7 @@ import {
   Bench, Color, type Jumper, checkBench, emptyBench, holePosition, mountDip, movePart, occupiedHoles, removeItem, rotatePart,
 } from "./bench.js";
 import { Point } from "./drawing.js";
-import { Definition, Device } from "./circuit.js";
+import { ChipChoice, Device } from "./circuit.js";
 import { defaultDevice, unusedId } from "./sketch.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 
@@ -15,7 +15,7 @@ export const Workbench = Schema.Struct({
   meter: Meter,
   bench: Bench, past: Schema.Array(Bench), future: Schema.Array(Bench),
   selected: Schema.String, tool: Tool, resume: Tool, first: Schema.String, color: Color,
-  custom: Schema.NullOr(Definition),
+  custom: Schema.NullOr(ChipChoice),
   hover: Schema.String, contact: Schema.String, drag: Schema.NullOr(Drag),
   offset: Point, zoom: Schema.Finite, notice: Schema.String, saved: Schema.Boolean,
   replacing: Schema.Boolean, hasCopy: Schema.Boolean,
@@ -26,7 +26,7 @@ export type Workbench = typeof Workbench.Type;
 export const Act = UiSchema.TaggedEnum({
   Meter: { meter: Meter }, Locate: { id: Schema.String },
   AddBoard: {}, Tool: { tool: Tool }, Pick: { id: Schema.String }, Hole: { address: Schema.String },
-  PlaceChip: { chip: Definition },
+  PlaceChip: { chip: ChipChoice },
   Drag: { id: Schema.String, at: Point, index: Schema.Int }, Motion: { point: Point, hover: Schema.String },
   Up: { point: Point }, Clear: {}, Cancel: {}, Rotate: {}, Flip: {}, Split: {}, Delete: {},
   Color: { color: Color }, ResetRoute: {}, Bend: {}, Toggle: {}, Value: { value: Schema.Finite },
