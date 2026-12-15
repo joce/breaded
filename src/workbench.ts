@@ -14,6 +14,7 @@ export const Workbench = Schema.Struct({
   selected: Schema.String, tool: Tool, resume: Tool, first: Schema.String, color: Color,
   hover: Schema.String, contact: Schema.String, drag: Schema.NullOr(Drag),
   offset: Point, zoom: Schema.Finite, notice: Schema.String, saved: Schema.Boolean,
+  replacing: Schema.Boolean, hasCopy: Schema.Boolean,
 });
 export type Workbench = typeof Workbench.Type;
 export const Act = UiSchema.TaggedEnum({
@@ -23,13 +24,14 @@ export const Act = UiSchema.TaggedEnum({
   Color: { color: Color }, ResetRoute: {}, Bend: {}, Toggle: {}, Value: { value: Schema.Finite },
   Undo: {}, Redo: {}, View: { delta: Schema.Finite }, Resize: { delta: Schema.Finite, size: Point },
   Saved: { success: Schema.Boolean },
+  Generate: {}, Replace: {}, CopyError: {}, Copied: {},
 });
 export type Act = typeof Act.Type;
 
 export function initialBench(bench = emptyBench()): Workbench {
   return {
     bench, past: [], future: [], selected: "", tool: "select", resume: "select", first: "", hover: "", contact: "",
-    color: "green", drag: null, offset: { x: 0, y: 0 }, zoom: 1, notice: "", saved: true,
+    color: "green", drag: null, offset: { x: 0, y: 0 }, zoom: 1, notice: "", saved: true, replacing: false, hasCopy: false,
   };
 }
 
@@ -131,7 +133,12 @@ function step(m: Workbench, act: Act): Workbench {
     case "Saved": return { ...m, saved: act.success };
     case "View": return m;
     case "Resize": return resize(m, act.size, act.delta);
-    case "Cancel": return m.tool === "pan" ? { ...m, tool: m.resume, drag: null } : reset(m);
+    case "Generate": return m;
+    case "Replace": return { ...m, replacing: true };
+    case "CopyError": return { ...m, replacing: false, notice: "Could not create a copy. Check browser storage and try again." };
+    case "Copied": return { ...m, replacing: false };
+    case "Cancel": return m.replacing ? { ...m, replacing: false }
+      : m.tool === "pan" ? { ...m, tool: m.resume, drag: null } : reset(m);
     case "Clear": return change(m, emptyBench(), "");
     case "Undo": return m.first || !past.length ? reset(m) : {
       ...reset(m), bench: past.at(-1)!, past: past.slice(0, -1), future: [b, ...future],

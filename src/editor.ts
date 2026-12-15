@@ -1,35 +1,41 @@
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { Command } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { Drawing, checkDrawing } from "./drawing.js";
+import { checkDrawing } from "./drawing.js";
+import { browserStorage, keys, writeDraft } from "./storage.js";
 import { inspector } from "./inspector.js";
 import { paper } from "./paper.js";
 import { Action, Sketch, start, updateSketch, type Tool } from "./sketch.js";
 import { paletteIcon } from "./symbols.js";
 
-const storageKey = "breaded.schematic.v1";
+const storageKey = (copy: boolean) => copy ? keys.copy : keys.schematic;
 
-export const restoreSketch = Effect.try(() => {
-  const text = localStorage.getItem(storageKey);
-  return start(text ? checkDrawing(JSON.parse(text)) : undefined);
+export const restoreSketch = (copy: boolean) => Effect.try(() => {
+  const text = browserStorage.getItem(storageKey(copy));
+  return { ...start(text ? checkDrawing(JSON.parse(text)) : undefined), copy, stored: text };
 }).pipe(Effect.orElseSucceed(() => ({
-  ...start(), saved: false, notice: "Could not load the saved drawing. Editing will replace it.",
+  ...start(), copy, saved: false, notice: "Could not load the saved drawing. Check browser storage.",
 })));
 
-const SaveDrawing = Command.make("SaveDrawing", { args: Drawing }, drawing =>
-  Effect.try(() => localStorage.setItem(storageKey, JSON.stringify(drawing))).pipe(Effect.match({
-    onSuccess: () => Action.Saved({ success: true }),
-    onFailure: () => Action.Saved({ success: false }),
-  })),
+const SaveDrawing = Command.make("SaveDrawing", {
+  args: { text: Schema.String, copy: Schema.Boolean, stored: Schema.NullOr(Schema.String) },
+}, ({ text, copy, stored }) =>
+  writeDraft(storageKey(copy), text, stored).pipe(Effect.map(result => Action.Saved({ result, text }))),
 );
 
 const Measure = Command.make("MeasurePaper", { args: { delta: Action.cases.View.fields.delta } }, ({ delta }) =>
   Effect.sync(() => {
-    const area = document.getElementById("paper")!;
-    const size = { x: area.clientWidth, y: Math.max(120, area.clientHeight - 200) };
+    const size = paperSize();
     return delta === 0 ? Action.Fit({ size }) : Action.Zoom({ delta, center: { x: size.x / 2, y: 120 + size.y / 2 } });
   }),
 );
+
+export function paperSize() {
+  const area = document.getElementById("paper");
+  const width = area?.clientWidth || window.innerWidth - (window.innerWidth > 780 ? 316 : 0);
+  const height = area?.clientHeight || window.innerHeight * (window.innerWidth > 780 ? 1 : 0.69);
+  return { x: Math.max(120, width), y: Math.max(120, height - 200) };
+}
 
 function keyboard(e: Html.KeyPayload) {
   if (e.editable || e.alt || e.composing) return;
@@ -81,12 +87,14 @@ function historyButton(h: H, label: string, message: Action, enabled: boolean) {
 }
 
 export const Editor = Html.component({ name: "Schematic", props: Sketch, model: Sketch, message: Action }).make({
-  init: $ => $.props,
+  init: $ => $.props.drawing.symbols.length ? $.set($.props).run(Measure.make({ delta: 0 })) : $.props,
   subscriptions: () => [HtmlSubscription.onDocument("keydown", keyboard, { preventDefault: true })],
   update: ($, action) => {
     if (action._tag === "View") return $.run(Measure.make({ delta: action.delta }));
     const next = updateSketch($.model, action);
-    return next.drawing === $.model.drawing ? next : $.set(next).run(SaveDrawing.make(next.drawing));
+    return next.drawing === $.model.drawing ? next : $.set(next).run(SaveDrawing.make({
+      text: JSON.stringify(next.drawing), copy: next.copy, stored: next.stored,
+    }));
   },
   view: (h, m) => {
     const { canvas, report } = paper(h, m);
@@ -95,12 +103,13 @@ export const Editor = Html.component({ name: "Schematic", props: Sketch, model: 
       canvas,
       h.header.children(
         h.a.class("brand").attr("href", "./").children(h.img.attrs({ src: "/toast.svg", alt: "" }), "Breaded"),
-        h.div.class("editor-name").children("My schematic", h.small.children(m.saved ? "Local draft" : "Unsaved")),
+        h.div.class("editor-name").children(m.copy ? "Board copy" : "My schematic", h.small.children(m.saved ? "Local draft" : "Unsaved")),
         h.div.class("edit-actions").children(
           historyButton(h, "Undo", Action.Undo(), !!m.past.length || !!m.pending),
           historyButton(h, "Redo", Action.Redo(), !!m.future.length),
           historyButton(h, "Clear", Action.Clear(), !empty),
-          h.a.class("lesson-link").attr("href", "./").children("First light"),
+          m.copy ? h.a.class("lesson-link").attr("href", "?editor=board").children("Back to board")
+            : h.a.class("lesson-link").attr("href", "./").children("First light"),
         ),
       ),
       h.div.class("overlays").children(

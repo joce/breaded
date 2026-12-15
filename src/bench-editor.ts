@@ -4,32 +4,42 @@ import { Html, HtmlSubscription } from "effect/ui/html";
 import { Bench, checkBench } from "./bench.js";
 import { workSurface } from "./bench-canvas.js";
 import { benchHint, benchPanel } from "./bench-panel.js";
+import { fromBoard } from "./convert.js";
+import { paperSize } from "./editor.js";
+import { browserStorage, keys } from "./storage.js";
 import { paletteIcon } from "./symbols.js";
 import { Act, type Tool, Workbench, initialBench, updateBench } from "./workbench.js";
 
-const storageKey = "breaded.bench.v1";
+const copyUrl = "?editor=schematic&copy=board";
 
 export const restoreBench = Effect.try(() => {
-  const text = localStorage.getItem(storageKey);
-  return initialBench(text ? checkBench(JSON.parse(text)) : undefined);
+  const text = browserStorage.getItem(keys.board);
+  return { ...initialBench(text ? checkBench(JSON.parse(text)) : undefined), hasCopy: browserStorage.getItem(keys.copy) !== null };
 }).pipe(Effect.orElseSucceed(() => ({
   ...initialBench(), saved: false, notice: "Could not load your board. Editing will replace the local draft.",
 })));
 
 const Save = Command.make("SaveBench", { args: Bench }, bench =>
-  Effect.try(() => localStorage.setItem(storageKey, JSON.stringify(bench))).pipe(Effect.match({
+  Effect.try(() => browserStorage.setItem(keys.board, JSON.stringify(bench))).pipe(Effect.match({
     onSuccess: () => Act.Saved({ success: true }),
     onFailure: () => Act.Saved({ success: false }),
   })),
 );
 
 const Measure = Command.make("MeasureBench", { args: { delta: Schema.Finite } }, ({ delta }) =>
-  Effect.sync(() => {
-    const area = document.getElementById("paper");
-    const width = area?.clientWidth || window.innerWidth - (window.innerWidth > 780 ? 316 : 0);
-    const height = area?.clientHeight || window.innerHeight * (window.innerWidth > 780 ? 1 : 0.69);
-    return Act.Resize({ delta, size: { x: Math.max(120, width), y: Math.max(120, height - 200) } });
-  }),
+  Effect.sync(() => Act.Resize({ delta, size: paperSize() })),
+);
+
+const Generate = Command.make("GenerateSchematic", {
+  args: { bench: Bench, replace: Schema.Boolean },
+}, ({ bench, replace }) =>
+  Effect.try(() => {
+    if (!replace && browserStorage.getItem(keys.copy) !== null) return Act.Replace();
+    const drawing = fromBoard(bench);
+    browserStorage.setItem(keys.copy, JSON.stringify(drawing));
+    location.assign(copyUrl);
+    return Act.Copied();
+  }).pipe(Effect.orElseSucceed(() => Act.CopyError())),
 );
 
 function key(e: Html.KeyPayload) {
@@ -76,9 +86,13 @@ export const BenchEditor = Html.component({
   name: "Breadboard", props: Workbench, model: Workbench, message: Act,
 }).make({
   init: $ => $.set($.props).run(Measure.make({ delta: 0 })),
-  subscriptions: () => [HtmlSubscription.onDocument("keydown", key, { preventDefault: true })],
+  subscriptions: $ => $.model.replacing ? [] : [HtmlSubscription.onDocument("keydown", key, { preventDefault: true })],
   update: ($, act) => {
     if (act._tag === "View") return $.run(Measure.make({ delta: act.delta }));
+    if (act._tag === "Generate") {
+      if (!$.model.saved || !$.model.bench.parts.length) return $.model;
+      return $.run(Generate.make({ bench: $.model.bench, replace: $.model.replacing }));
+    }
     const next = updateBench($.model, act);
     if (next.bench === $.model.bench) return next;
     const save = $.set(next).run(Save.make(next.bench));
@@ -98,6 +112,8 @@ export const BenchEditor = Html.component({
           historyButton(h, "Undo", Act.Undo(), !!m.past.length || !!m.first),
           historyButton(h, "Redo", Act.Redo(), !!m.future.length),
           historyButton(h, "Clear", Act.Clear(), !empty),
+          !m.bench.parts.length && m.hasCopy ? h.a.class("lesson-link").attr("href", copyUrl).children("Open copy")
+            : historyButton(h, "Schematic copy", Act.Generate(), !!m.bench.parts.length && m.saved),
           h.a.class("lesson-link").attr("href", "./").children("First light"),
         ),
       ),
@@ -121,6 +137,15 @@ export const BenchEditor = Html.component({
         ),
       ),
       benchPanel(h, m, analysis, probing),
+      h.dialog.modal(m.replacing).attr("aria-label", "Schematic copy").on("cancel", Act.Cancel()).children(
+        h.h2.children("A board copy already exists"),
+        h.p.children("Open the existing schematic or replace it with a fresh copy of this board. Replacing it discards edits to that copy. Your hand-drawn schematic is separate."),
+        h.div.class("row").children(
+          h.button.on("click", Act.Cancel()).children("Cancel"),
+          h.a.class("lesson-link").attr("href", copyUrl).children("Open copy"),
+          h.button.class("primary").on("click", Act.Generate()).children("Replace copy"),
+        ),
+      ),
     );
   },
 });

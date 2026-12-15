@@ -2,15 +2,19 @@ import { Effect, Schema } from "effect";
 import { Device, edit, emptyCircuit, type Circuit, type Edit } from "./circuit.js";
 import { Id } from "./identity.js";
 
+const Hole = Schema.String.check(Schema.isPattern(
+  /^[A-Za-z][A-Za-z0-9_-]{0,63}\.([a-j]([1-9]|[12][0-9]|30)|(top|bottom)[+-](?!6$|12$|18$|24$)([1-9]|[12][0-9]))$/,
+));
 export const Point = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
 export type Point = typeof Point.Type;
 export const SymbolPart = Schema.Struct({
   part: Device,
+  origin: Schema.optionalKey(Schema.Struct({ a: Hole, b: Hole })),
   at: Point,
   turn: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })),
 });
 export type SymbolPart = typeof SymbolPart.Type;
-export const Node = Schema.Struct({ id: Id, at: Point });
+export const Node = Schema.Struct({ id: Id, at: Point, strip: Schema.optionalKey(Hole) });
 export type Node = typeof Node.Type;
 export const Wire = Schema.Struct({
   id: Id, from: Schema.String, to: Schema.String, bends: Schema.Array(Point),
@@ -107,10 +111,12 @@ export function compileDrawing(drawing: Drawing): Circuit {
   const pins = Object.entries(names).filter(([id]) => id.includes("."));
   const counts = new Map<string, number>();
   for (const [, net] of pins) counts.set(net, (counts.get(net) ?? 0) + 1);
+  // A generated strip is a physical conductor even with just one mounted lead.
+  const strips = new Set(drawing.junctions.filter(j => j.strip).map(j => names[j.id]));
   const commands: Edit[] = drawing.symbols.map(({ part }) => ({ _tag: "Place", part }));
   for (const [pin, net] of pins) {
     // A wire ending at an unused junction doesn't close a circuit.
-    if (counts.get(net)! > 1) commands.push({ _tag: "Wire", pin, net });
+    if (counts.get(net)! > 1 || strips.has(net)) commands.push({ _tag: "Wire", pin, net });
   }
   return Effect.runSync(edit(emptyCircuit(), commands));
 }

@@ -10,6 +10,8 @@ const Pending = Schema.Struct({ from: Schema.String, bends: Schema.Array(Point) 
 
 export const Sketch = Schema.Struct({
   drawing: Drawing,
+  copy: Schema.Boolean,
+  stored: Schema.NullOr(Schema.String), conflict: Schema.Boolean,
   past: Schema.Array(Drawing),
   future: Schema.Array(Drawing),
   tool: Tool,
@@ -38,14 +40,14 @@ export const Action = UiSchema.TaggedEnum({
   Nudge: { delta: Point },
   Fit: { size: Point },
   View: { delta: Schema.Number },
-  Saved: { success: Schema.Boolean },
+  Saved: { result: Schema.Literals(["saved", "conflict", "blocked"]), text: Schema.String },
   Load: { drawing: Drawing },
 });
 export type Action = typeof Action.Type;
 
 export function start(drawing = blank()): Sketch {
   return {
-    drawing, past: [], future: [], selected: "", tool: "select", drag: null, pending: null,
+    drawing, copy: false, stored: null, conflict: false, past: [], future: [], selected: "", tool: "select", drag: null, pending: null,
     cursor: { x: 400, y: 340 }, zoom: 1, offset: { x: 0, y: 0 }, notice: "", saved: true,
   };
 }
@@ -210,7 +212,10 @@ function change(m: Sketch, msg: Action): Sketch {
   const symbol = d.symbols.find(s => s.part.id === selected);
   const idle = { ...m, drag: null, pending: null, tool: "select" as const };
   switch (msg._tag) {
-    case "Saved": return { ...m, saved: msg.success };
+    case "Saved": return {
+      ...m, saved: msg.result === "saved", conflict: msg.result === "conflict",
+      stored: msg.result === "saved" ? msg.text : m.stored,
+    };
     case "View": return m;
     case "Tool": return { ...idle, tool: msg.tool, selected: "" };
     case "Select": return { ...idle, selected: msg.id };

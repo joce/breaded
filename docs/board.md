@@ -80,3 +80,31 @@ switch spans two terminal-strip pitches. All components use one board.
 Jumpers may cross between boards. Automatic routes use an empty bend list.
 Manual bends are points on the workbench. A single occupied contact still
 belongs to its strip even when the simulator finds no path back to power.
+
+## Schematic copies
+
+The converter groups component pins by their electrical connections,
+including jumpers between boards. It keeps component IDs, values, polarity
+and each pin's original hole. A simple loop starts at the positive supply
+pin and follows the circuit around a rectangle. Other networks use a row
+of components with one horizontal track per shared net. Dots mark explicit
+junctions. Unmarked crossings stay electrically separate. Large networks
+can be wide and need manual rearrangement.
+
+A lead alone on a strip gets a short wire to a junction with a strip
+reference. The solver can then distinguish a floating connection from a
+missing wire. Strip and hole annotations describe the source at the time
+of conversion. They never connect otherwise separate wires. Unused strips,
+empty boards and jumper-only networks have no component pins to convert.
+Board positions, jumper colors and bend coordinates are omitted. Reverse
+placement from schematic to board is outside scope.
+
+Replay a saved workbench without a browser using PowerShell.
+
+```powershell
+Get-Content -Raw .\bench.json | node dist/cli.js --convert - | node dist/cli.js --schematic -
+```
+
+Compare the result with `node dist/cli.js --bench -` using the same input.
+Net names can differ. Compare which pins share each net, the voltage at
+each pin and the signed current through each component.
