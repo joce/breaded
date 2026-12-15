@@ -63,6 +63,10 @@ profile to use Breaded without the server. Localhost and HTTPS support
 this feature. The development server keeps live updates enabled and
 uses a separate origin.
 
+When a new build appears, the installed version keeps working while the
+browser checks and caches the replacement. Reload after the update finishes
+to open the new build.
+
 In either editor, open **Files**. Use **Project** to download your draft
 or **IC library** to back up chip definitions. Choose **Import…** to
 restore a file or paste JSON. Importing replaces the current draft and

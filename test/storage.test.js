@@ -6,6 +6,24 @@ import { emptyLibrary } from "../dist/library.js";
 import { blank } from "../dist/drawing.js";
 import { drawingFile, importFile, maxBytes, parseFile, printFile, readDrawing } from "../dist/portable.js";
 import { writeDraft, keys } from "../dist/storage.js";
+import { defaults, restoreLesson } from "../dist/lesson.js";
+
+test("First light can restore a backup over malformed storage without overwriting a newer draft", () => {
+  const backup = JSON.stringify({ ...defaults, ohms: 220 });
+  for (const corrupt of ["{", JSON.stringify({ ...defaults, ohms: -1 })]) {
+    let value = corrupt;
+    const storage = { getItem: () => value, setItem: (_, text) => { value = text; } };
+    const initial = Effect.runSync(restoreLesson(storage));
+    assert.deepEqual(initial, { project: null, stored: corrupt });
+    assert.equal(value, corrupt);
+    assert.equal(Effect.runSync(writeDraft(keys.lesson, backup, initial.stored, storage)), "saved");
+    assert.deepEqual(Effect.runSync(restoreLesson(storage)), { project: JSON.parse(backup), stored: backup });
+    assert.equal(Effect.runSync(writeDraft(keys.lesson, "stale", initial.stored, storage)), "conflict");
+    assert.equal(value, backup);
+  }
+  assert.deepEqual(Effect.runSync(restoreLesson({ getItem: () => null })), { project: defaults, stored: null });
+  assert.deepEqual(Effect.runSync(restoreLesson({ getItem() { throw Error(); } })), { project: null, stored: null });
+});
 
 test("an old tab cannot autosave over a newly generated copy", () => {
   const records = new Map([[keys.schematic, "manual"], [keys.board, "physical"]]);

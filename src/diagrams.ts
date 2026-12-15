@@ -19,6 +19,7 @@ function draw(h: H) {
     action: (name: string, message: Message) => h.g.class("action")
       .attrs({ role: "button", tabindex: "0", "aria-label": name })
       .on("click", message)
+      // Effect UI cancels only events that emit a message. Tab and Shift+Tab pass through.
       .on("keydown", ({ key }) => key === "Enter" || key === " " ? message : undefined, { preventDefault: true }),
   };
 }

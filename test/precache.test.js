@@ -12,9 +12,10 @@ const web = new URL("../dist/web/", import.meta.url);
 const script = readFileSync(new URL("sw.js", web), "utf8");
 const file = path => readFileSync(new URL("." + path, web));
 const previous = "breaded-app-" + "0".repeat(64);
+const integrity = bytes => "sha256-" + createHash("sha256").update(bytes).digest("base64");
 
 // Give a fresh instance of the built worker only the persisted CacheStorage.
-function start(stores, { fetch = async () => { throw new Error("offline"); }, read = file } = {}) {
+function start(stores, { fetch = async () => { throw new Error("offline"); }, read = file, worker = script } = {}) {
   const listeners = {};
   const events = [];
   const self = {
@@ -27,6 +28,11 @@ function start(stores, { fetch = async () => { throw new Error("offline"); }, re
       keys: async () => [...stores.keys()],
       delete: async name => stores.delete(name),
       open: async name => ({
+        match: path => self.caches.match(path, { cacheName: name }),
+        async put(path, response) {
+          if (!stores.has(name)) stores.set(name, new Map());
+          stores.get(name).set(path, await response.text());
+        },
         async addAll(requests) {
           const entries = new Map();
           for (const request of requests) {
@@ -34,7 +40,7 @@ function start(stores, { fetch = async () => { throw new Error("offline"); }, re
             assert.equal(url.origin, origin);
             assert.equal(request.cache, "reload");
             const bytes = read(url.pathname);
-            assert.equal(request.integrity, "sha256-" + createHash("sha256").update(bytes).digest("base64"));
+            assert.equal(request.integrity, integrity(bytes));
             entries.set(url.pathname, bytes);
           }
           stores.set(name, entries);
@@ -50,7 +56,7 @@ function start(stores, { fetch = async () => { throw new Error("offline"); }, re
   class WorkerRequest extends Request {
     constructor(path, options) { super(new URL(path, origin), options); }
   }
-  runInNewContext(script, {
+  runInNewContext(worker, {
     self, URL, Request: WorkerRequest, Response, AbortController, setTimeout, clearTimeout, queueMicrotask,
   });
   function dispatch(type, request) {
@@ -91,19 +97,60 @@ test("a restarted worker serves every editor and built asset offline", async () 
   assert.equal(offline.request("https://other.test/toast.svg"), undefined);
 });
 
-test("an incomplete update cannot take over, and online reloads prefer fresh assets", async () => {
-  const stores = new Map([[previous, new Map()]]);
-  const incomplete = start(stores, { read: () => Buffer.from("partial deploy") });
+test("online navigations keep the installed shell until its replacement has every asset", async () => {
+  const stores = new Map();
+  const html = file("/index.html").toString();
+  const oldPath = html.match(/src="(\/assets\/[^"]+\.js)"/)[1];
+  const newPath = "/assets/next-release.js";
+  const nextHtml = html.replace(oldPath, newPath);
+  const nextJs = "/* new release */";
+  // Emulate a second release with a different manifest using the compiled worker.
+  const worker = script.replace(/breaded-app-[a-f0-9]{64}/, "breaded-app-" + "1".repeat(64))
+    .replace(integrity(html), integrity(nextHtml))
+    .replace(oldPath, newPath).replace(integrity(file(oldPath)), integrity(nextJs));
+  let published = false;
+  const read = path => {
+    if (path === newPath) return published ? nextJs : "partial deploy";
+    return path === "/index.html" ? nextHtml : file(path);
+  };
+  const fetch = async request => {
+    const { pathname } = new URL(request.url);
+    if (pathname === oldPath) return new Response("missing", { status: 404 });
+    return new Response(read(pathname === "/" ? "/index.html" : pathname));
+  };
+  const active = start(stores, { fetch });
+  await active.install();
+  await active.activate();
+
+  const incomplete = start(stores, { worker, read });
   await assert.rejects(incomplete.install());
   assert.deepEqual(incomplete.events, []);
-  assert.ok(stores.has(previous));
+  assert.equal(await (await active.request("/?editor=board")).text(), html);
+  assert.deepEqual(Buffer.from(await (await active.request(oldPath)).arrayBuffer()), file(oldPath));
 
-  const online = start(stores, { fetch: async request => new Response("new " + request.url) });
-  await online.install();
-  await online.activate();
-  for (const path of ["/?editor=board", "/toast.svg"]) {
-    assert.equal(await (await online.request(path)).text(), "new " + origin + path);
-  }
+  published = true;
+  const complete = start(stores, { worker, read });
+  await complete.install();
+  assert.equal(await (await active.request("/index.html")).text(), html);
+  await complete.activate();
+  const offline = start(stores, { worker });
+  assert.equal(await (await offline.request("/?editor=schematic")).text(), nextHtml);
+  assert.equal(await (await offline.request(newPath)).text(), nextJs);
+  // Old HTML can finish importing after the new worker claims its client.
+  assert.deepEqual(Buffer.from(await (await offline.request(oldPath)).arrayBuffer()), file(oldPath));
+  const third = start(stores, { worker: worker.replace("breaded-app-" + "1".repeat(64), "breaded-app-" + "2".repeat(64)), read });
+  await third.install();
+  await third.activate();
+  assert.equal((await third.request(oldPath)).type, "error");
+  assert.equal([...stores.keys()].filter(k => k.startsWith("breaded-app-")).length, 2);
+});
+
+test("an evicted cache falls back to the original online request", async () => {
+  const stores = new Map();
+  const online = start(stores, { fetch: async request => new Response(request.url) });
+  const path = "/?editor=schematic&copy=board";
+  assert.equal(await (await online.request(path)).text(), origin + path);
+  assert.equal((await start(stores).request(path)).type, "error");
 });
 
 test("offline readiness follows activation and handles blocked or failed registration", async t => {
