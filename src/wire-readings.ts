@@ -1,6 +1,7 @@
 import { pinsOf, type Report } from "./circuit.js";
 import type { Drawing, Wire } from "./drawing.js";
 import { expandNetworks } from "./network.js";
+import { voltageAt } from "./measure.js";
 
 export type WireReading = {
   id: string;
@@ -112,8 +113,7 @@ export function wireReadings(
   const terminals = reading ? terminalCurrents(drawing, reading.amps) : "unavailable";
   const flows = typeof terminals === "string" ? terminals : bridgeCurrents(drawing.wires, terminals, names);
   return drawing.wires.map(({ id, from, to }) => {
-    const value = reading?.volts[names[id]!];
-    const volts = Number.isFinite(value) ? value || 0 : null;
+    const volts = voltageAt(report, names[id]);
     const wire = { id, from, to, volts, amps: null };
     if (typeof flows === "string") return { ...wire, reason: flows };
     if (volts === null) return { ...wire, reason: "floating" };

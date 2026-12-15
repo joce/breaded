@@ -123,7 +123,8 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
     }),
     computerPanel(h, m, analysis),
     clockPanel(h, m, analysis.circuit, report),
-    instruments(h, analysis.circuit, report, analysis.holes, m.meter, selected, meter => Act.Meter({ meter })),
+    instruments(h, analysis.circuit, report, analysis.holes, m.meter, selected, meter => Act.Meter({ meter }),
+      typeof analysis.computer === "object" ? Math.min(m.instruction, analysis.computer.steps.length - 1) : undefined),
     analyzers(h, analysis.circuit, event => Act.Files({ open: event.open })),
     h.details.class("examples").children(h.summary.children("Example boards"),
       h.form.on("submit", ({ fields }) => {

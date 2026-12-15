@@ -69,6 +69,10 @@
 .multimeter .row .pick-red { background: #bd2633; width: 82px }
 .multimeter .row .pick-black { background: #111c25; width: 82px }
 .multimeter .branch { border-top: 1px solid #ffffff38; margin: 12px 0 7px; padding-top: 12px }
+.multimeter .logic-probe { background: #ffffff0e; margin-top: 12px; padding: 9px 10px 11px; border-radius: 8px }
+.multimeter .logic-probe .bit { padding: 1px 6px; border-radius: 5px; font-size: 12px }
+.logic-probe .bit-0 { background: #c3dcfa; color: #143450 }
+.logic-probe small { display: block; margin-top: 5px; font-size: 12px; line-height: 1.4; color: #d7ebe1 }
 .multimeter .branch > :first-child span { width: 82px }
 .multimeter .branch small { display: block; margin-top: 8px; color: #bcdecf; font-size: 12px }
 .inspector .multimeter output { font-size: 28px }

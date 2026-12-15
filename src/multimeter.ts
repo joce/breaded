@@ -4,6 +4,8 @@ import { pinsOf, type Circuit, type Report } from "./circuit.js";
 import type { Point } from "./drawing.js";
 import { defaultMeter, measure, type Meter } from "./measure.js";
 import { expandNetworks } from "./network.js";
+import { probe, type ProbeReading } from "./probe.js";
+import { ttl } from "./digital.js";
 
 export function format(value: number) {
   const size = Math.abs(value);
@@ -14,9 +16,35 @@ export function scaled(n: number | null, unit: string) {
   return n === null ? "Unavailable" : Number.isFinite(n * 1000) ? format(n * 1000) + " m" + unit : format(n) + " " + unit;
 }
 
+function logicProbe<M>(h: Html.H<M>, reading: ProbeReading, step?: number) {
+  const { level, drive, basis, volts, reference, point } = reading;
+  const states = { "0": "Low", "1": "High", X: "Unknown", Z: "Floating" };
+  const sampled = step !== undefined && basis === "logic";
+  const value = volts === null ? "" : basis === "ttl" && ttl(Number(format(volts))) !== level
+    ? String(volts) : format(volts);
+  const detail = basis === "unavailable" ? "Check the red lead and circuit diagnostics."
+    : basis === "ttl" ? "TTL estimate · Low up to 0.8 V, high from 2 V. Between them the input is uncertain."
+    : level === "Z" ? "No driver sets a level on this connection."
+    : level === "X" ? "The signal is uncertain. Check the inputs and drivers."
+    : "The red lead reads the signal on this connection.";
+  return h.div.class("logic-probe").attr("aria-live", "polite").children(
+    h.div.class("row").children(
+      h.span.children("Logic probe"),
+      h.strong.class("bit bit-" + level).children(level === null ? "Unavailable" : level + " · " + states[level]),
+    ),
+    sampled ? h.small.children(point + (reference ? " relative to " + reference : "") +
+      " · Computer step " + step + ". The meter above shows DC.")
+      : reference ? h.small.children(point + " relative to " + reference +
+        (volts === null ? "" : " · " + value + " V")) : null,
+    h.small.children(detail),
+    drive === null ? null : h.small.children(point + (drive === "Z"
+      ? " releases the bus (Z)." : " drives " + drive + ".")),
+  );
+}
+
 export function instruments<M>(
   h: Html.H<M>, circuit: Circuit, report: Report, points: Readonly<Record<string, string>>,
-  meter: Meter, selected: string, change: (next: Meter) => M,
+  meter: Meter, selected: string, change: (next: Meter) => M, step?: number,
 ) {
   const { red, black, branch, open, picking } = meter;
   const set = (patch: Partial<Meter>) => change({ ...meter, picking: "", ...patch });
@@ -52,6 +80,7 @@ export function instruments<M>(
       h.output.attr("aria-label", "Voltage difference").children(volts === null ? "Unavailable" : format(volts) + " V"),
       lead("red", "Red (+)"), lead("black", "Black (−)"),
       h.small.children(picking ? "Pick " + picking + " on the canvas. Esc cancels." : "Click a lead to place it on the canvas."),
+      logicProbe(h, probe(circuit, report, red, points), step),
       h.div.class("branch").attr("aria-live", "polite").children(
         h.div.class("row").children(h.span.children("Branch"), select("Branch", "branch", ids)),
         h.div.class("row").children(h.span.children(npn ? "Collector" : "a → b"), h.strong.children(scaled(amps, "A"))),

@@ -14,6 +14,7 @@ import { isMemory, memoryImage } from "./memory.js";
 import { commonAnode, isDisplay, isDecoder, isPair, partNumber } from "./packages.js";
 import { readDrawing } from "./portable.js";
 import type { WireReading } from "./wire-readings.js";
+import { referenceSupply, voltageAt } from "./measure.js";
 import parallel from "../examples/parallel.breaded.json?raw";
 import rc from "../examples/rc.breaded.json?raw";
 import filter from "../examples/ac-rc.breaded.json?raw";
@@ -268,14 +269,14 @@ function wireCurrent(h: H, { amps, reason, from, to }: WireReading) {
   );
 }
 
-function readings(h: H, m: Sketch, report: Report, part: Device | undefined, links: Readonly<Record<string, string>>,
+function readings(h: H, m: Sketch, circuit: Circuit, report: Report, part: Device | undefined, links: Readonly<Record<string, string>>,
   wire: WireReading | undefined) {
-  const source = m.drawing.symbols.find(s => s.part.kind === "source")?.part;
+  const source = referenceSupply(circuit, report);
   const voltage = (id: string) => {
     const net = links[id];
     if (!net) return "Unwired";
-    const volts = report.measurements?.volts[net];
-    if (volts !== undefined && Number.isFinite(volts)) return format(volts) + " V";
+    const volts = voltageAt(report, net);
+    if (volts !== null) return format(volts) + " V";
     return report.diagnostics.some(d => d.code === "Floating" && d.net === net) ? "Floating" : "—";
   };
   const device = m.selected ? part : source;
@@ -377,7 +378,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
         h.li.children("Click two terminal circles to join them. Click the grid in between to add a bend."),
         h.li.children("Wire + through the switch and resistor to the LED’s anode (a). Connect its cathode (b) to −."),
       ),
-    ) : m.meter.open && !wire ? null : readings(h, m, report, part, names, wire),
+    ) : m.meter.open && !wire ? null : readings(h, m, circuit, report, part, names, wire),
     ...(empty ? [] : troubleshooting(h, circuit, report, id => Action.Locate({ id }))),
     m.pending ? h.p.children("Wiring from " + m.pending.from + ". Click a pin or wire to finish, or the grid to bend.")
       : !empty && !selected && !m.meter.open ? h.p.children("Click a part to edit it or a wire to measure voltage and current.") : null,
