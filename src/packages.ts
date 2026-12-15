@@ -75,7 +75,7 @@ const seven: PackagePin[] = ["e", "d", "COM", "c", "DP", "b", "a", "COM", "f", "
   number: i + 1, name, role: name === "COM" ? "common" : "segment",
 }));
 export const isDisplay = (chip: IC["chip"]) => chip === "SEG7-CC" || chip === "SEG7-CA";
-export const isDecoder = (chip: IC["chip"]) => chip === "BCD-CC" || chip === "BCD-CA";
+export const isDecoder = (chip: IC["chip"]) => chip === "BCD-CC" || chip === "BCD-CA" || chip === "HEX-CC";
 
 /** Sparse definitions leave unused physical contacts in the package. */
 export function packagePins({ chip }: IC): readonly PackagePin[] {

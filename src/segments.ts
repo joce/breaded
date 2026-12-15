@@ -5,7 +5,13 @@ import { isDecoder, isDisplay, packagePins, type IC } from "./packages.js";
 
 // a is the top bar. Continue clockwise through f, then g in the middle.
 const patterns = ["abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"];
-export function decoderGates(id: string, net: (pin: string) => string, anode: boolean): Gate[] {
+const hexPatterns = [...patterns, "abcefg", "cdefg", "adef", "bcdeg", "adefg", "aefg"];
+export function hexDigit(lit: string) {
+  const n = hexPatterns.indexOf(lit.replace("p", ""));
+  return n < 0 ? "?" : n.toString(16).toUpperCase();
+}
+export function decoderGates(id: string, net: (pin: string) => string, anode: boolean, hex = false): Gate[] {
+  const digits = hex ? hexPatterns : patterns;
   const inputs = [1, 2, 3, 4].map(number => net(id + "." + number));
   return [..."abcdefg"].map((letter, index) => {
     const pin = id + "." + (15 - index);
@@ -14,7 +20,7 @@ export function decoderGates(id: string, net: (pin: string) => string, anode: bo
       evaluate: bits => {
         if (bits.some(b => b !== "0" && b !== "1")) return "X";
         const value = bits.reduce((total, bit, n) => total + (Number(bit) << n), 0);
-        return (patterns[value]?.includes(letter) ?? false) !== anode ? "1" : "0";
+        return (digits[value]?.includes(letter) ?? false) !== anode ? "1" : "0";
       },
     };
   });
@@ -22,7 +28,7 @@ export function decoderGates(id: string, net: (pin: string) => string, anode: bo
 
 type Contact = { pin: string; letter: string; drive?: string; on?: (level: Level, time: number) => boolean };
 export type Screen = {
-  id: string; anode: boolean; common: string; enabled: boolean; contacts: Contact[];
+  id: string; anode: boolean; common: string; enabled: boolean; contacts: Contact[]; hex: boolean;
 };
 export const segmentDrop = 2;
 export const decoderLimit = 0.010;
@@ -58,6 +64,7 @@ export function connectDisplays(
     if (!enabled) diagnostics.push({ code: "MissingPower", part: id, pin: id + ".3",
       message: `Connect ${id} common pin 3 or 8 to ${anode ? "5 V (common anode)" : "ground (common cathode)"}.` });
     const contacts: Contact[] = [];
+    let hex = false;
     for (const { name, number, role } of packagePins(part)) {
       if (role !== "segment") continue;
       const pin = id + "." + number;
@@ -83,6 +90,7 @@ export function connectDisplays(
       }
       contact.drive = drive;
       const decoder = driver !== "ground" && driver.kind === "ic" && isDecoder(driver.chip) ? driver : undefined;
+      if (decoder?.chip === "HEX-CC") hex = true;
       if (decoder && (decoder.chip === "BCD-CA") !== anode) {
         diagnostics.push({ code: "Unsupported", part: id, pin, net: drive,
           message: `${decoder.id} has the opposite polarity for ${pin}. Use a ${anode ? "BCD-CA" : "BCD-CC"} decoder.` });
@@ -112,7 +120,7 @@ export function connectDisplays(
       }
     }
     contacts.sort((a, b) => a.letter.localeCompare(b.letter));
-    return { id, anode, enabled, common, contacts };
+    return { id, anode, enabled, common, contacts, hex };
   });
 }
 
@@ -129,5 +137,6 @@ export function illuminated(screen: Screen, levels: Record<string, Level>, pins:
     }
   }
   const index = patterns.indexOf(lit.replace("p", ""));
-  return { lit, digit: index < 0 ? null : index };
+  const letter = screen.hex ? hexDigit(lit) : "?";
+  return { lit, digit: index < 0 ? null : index, ...(letter !== "?" && { hex: letter }) };
 }

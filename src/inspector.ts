@@ -62,9 +62,9 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
     h.p.children("Q0, Q1, Q2 and Q3 represent 1, 2, 4 and 8. CARRY goes high on 9 → 0. A high RESET clears the count."),
   );
   if (part.kind === "ic" && isDecoder(part.chip)) return h.div.class("chip-info").children(
-    h.strong.children("Binary-coded decimal decoder"),
+    h.strong.children(part.chip === "HEX-CC" ? "Hex decoder · 0 to F" : "Binary-coded decimal decoder"),
     h.p.children("Power pin 16 with 5 V and ground pin 8. Wire Q0–Q3 to D0–D3. Match a–g to the display through seven separate 330 Ω resistors."),
-    h.p.children(part.chip === "BCD-CC" ? "High lights a common-cathode segment." : "Low lights a common-anode segment."),
+    h.p.children(part.chip === "BCD-CA" ? "Low lights a common-anode segment." : "High lights a common-cathode segment."),
   );
   if (part.kind === "ic" && isDisplay(part.chip)) return h.div.class("chip-info").children(
     h.strong.children(part.chip === "SEG7-CC" ? "Common cathode · connect pin 3 or 8 to ground" : "Common anode · connect pin 3 or 8 to 5 V"),

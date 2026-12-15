@@ -26,7 +26,7 @@ export const Definition = Chip.check(Schema.makeFilter(chip => {
 }));
 export const BuiltIn = Schema.Literals([
   "74LS00", "74LS173A", "74LS245", "74LS283", "NE555", "BCD10", "COUNT60", "COUNT24",
-  "BCD-CC", "BCD-CA", "SEG7-CC", "SEG7-CA", "RAM16", "EEPROM256",
+  "BCD-CC", "BCD-CA", "HEX-CC", "SEG7-CC", "SEG7-CA", "RAM16", "EEPROM256",
 ]);
 export const ChipChoice = Schema.Union([BuiltIn, Definition]);
 export const Device = Schema.Union([

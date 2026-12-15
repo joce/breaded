@@ -1,0 +1,17 @@
+.computer { border-bottom: 1px solid var(--rule); padding-bottom: 12px; margin-bottom: 16px }
+.computer > .row span { font: 600 13px var(--mono); color: var(--green) }
+.cpu-screen { background: #163631; color: #dcf2e6; padding: 12px; margin: 8px 0; border-radius: 12px }
+.cpu-readout { display: grid; grid-template-columns: 1.85fr repeat(4,1fr); align-items: center; font: 12px var(--mono); text-align: center }
+.cpu-readout div { display: flex; gap: 1px }
+.cpu-readout svg { width: 45%; background: #17191d }
+.cpu-readout strong { display: block; margin-top: 2px; font: 600 18px var(--mono); color: #a5f5d2 }
+.cpu-next { font: 600 13px var(--mono); margin: 10px 0 }
+.cpu-ram { display: grid; grid-template-columns: repeat(8,1fr); font: 14px var(--mono); text-align: center }
+.cpu-ram span { padding-block: 3px; border-radius: 4px }
+.cpu-ram .operand { color: #17392d; background: #92edc4 }
+.cpu-screen .changed { color: #ffbf66 }
+.cpu-screen .row { margin-top: 5px; color: #b8d0c9; font: 12px var(--mono) }
+.cpu-actions { display: grid; grid-template-columns: 1.2fr 1fr; gap: 6px }
+.inspector .cpu-actions button { font-size: 13px; padding-inline: 4px; border-color: var(--rule) }
+.computer details { margin-top: 10px; font-size: 13px }
+.computer summary { color: var(--green); font-weight: 600; cursor: pointer }
