@@ -1,0 +1,271 @@
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import type { Device } from "./circuit.js";
+import { Drawing, Point, blank, checkDrawing, path, remove, split } from "./drawing.js";
+
+const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led"]);
+export type Tool = typeof Tool.Type;
+const Drag = Schema.Struct({ id: Schema.String, start: Point, position: Point, index: Schema.Int });
+const Pending = Schema.Struct({ from: Schema.String, bends: Schema.Array(Point) });
+
+export const Sketch = Schema.Struct({
+  drawing: Drawing,
+  past: Schema.Array(Drawing),
+  future: Schema.Array(Drawing),
+  tool: Tool,
+  selected: Schema.String,
+  pending: Schema.NullOr(Pending),
+  drag: Schema.NullOr(Drag),
+  cursor: Point,
+  offset: Point,
+  zoom: Schema.Number,
+  notice: Schema.String,
+  saved: Schema.Boolean,
+});
+export type Sketch = typeof Sketch.Type;
+export const Action = UiSchema.TaggedEnum({
+  Tool: { tool: Tool },
+  Down: { point: Point, target: Schema.String, index: Schema.Int },
+  Motion: { point: Point },
+  Up: { point: Point },
+  Endpoint: { id: Schema.String },
+  Select: { id: Schema.String },
+  Rotate: {}, Delete: {}, Clear: {}, Undo: {}, Redo: {}, Cancel: {},
+  SetValue: { value: Schema.Finite },
+  Toggle: {},
+  Pan: { delta: Point },
+  Zoom: { delta: Schema.Finite, center: Point },
+  Nudge: { delta: Point },
+  Fit: { size: Point },
+  View: { delta: Schema.Number },
+  Saved: { success: Schema.Boolean },
+  Load: { drawing: Drawing },
+});
+export type Action = typeof Action.Type;
+
+export function start(drawing = blank()): Sketch {
+  return {
+    drawing, past: [], future: [], selected: "", tool: "select", drag: null, pending: null,
+    cursor: { x: 400, y: 340 }, zoom: 1, offset: { x: 0, y: 0 }, notice: "", saved: true,
+  };
+}
+
+const snap = (n: number) => Math.round(n / 20) * 20;
+export const grid = (m: Sketch, point: Point) => ({
+  x: snap((point.x - m.offset.x) / m.zoom), y: snap((point.y - m.offset.y) / m.zoom),
+});
+const plus = (a: Point, b: Point) => ({ x: a.x + b.x, y: a.y + b.y });
+const minus = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
+
+function nextId(drawing: Drawing, prefix: string) {
+  const ids = new Set([
+    ...drawing.symbols.map(item => item.part.id), ...drawing.junctions.map(j => j.id), ...drawing.wires.map(w => w.id),
+  ]);
+  let n = 1;
+  while (ids.has(prefix + n)) n++;
+  return prefix + n;
+}
+
+function commit(m: Sketch, drawing: Drawing, selected: string): Sketch {
+  return {
+    ...m, drawing, selected, past: [...m.past.slice(-49), m.drawing], future: [],
+    drag: null, pending: null, tool: "select", notice: "",
+  };
+}
+
+function endpoint(m: Sketch, id: string, drawing = m.drawing): Sketch {
+  if (!drawing.junctions.some(j => j.id === id) &&
+      !drawing.symbols.some(s => id === s.part.id + ".a" || id === s.part.id + ".b")) {
+    return { ...m, notice: "Choose an existing terminal or junction." };
+  }
+  if (!m.pending) return { ...m, pending: { from: id, bends: [] }, tool: "select", selected: "" };
+  if (m.pending.from === id) return { ...m, pending: null };
+  const wire = { ...m.pending, to: id, id: nextId(drawing, "W") };
+  return commit(m, { ...drawing, wires: [...drawing.wires, wire] }, wire.id);
+}
+
+export function newPart(drawing: Drawing, kind: Device["kind"]): Device {
+  switch (kind) {
+    case "resistor": return { kind, id: nextId(drawing, "R"), ohms: 330 };
+    case "led": return { kind, id: nextId(drawing, "D"), drop: 2 };
+    case "source": return { kind, id: nextId(drawing, "V"), volts: 5 };
+    case "switch": return { kind, id: nextId(drawing, "S"), closed: true };
+  }
+}
+
+// Test the unsnapped pointer against actual intersections before snapping.
+// A diagonal can cross another wire between grid points.
+function crossing(d: Drawing, target: string, a: Point, b: Point, pointer: Point) {
+  const cross = (p: Point, q: Point) => p.x * q.y - p.y * q.x;
+  const r = minus(b, a);
+  let closest = 7; // half the SVG hit width
+  let result: Point | undefined;
+  for (const w of d.wires) {
+    if (w.id === target) continue;
+    const line = path(d, w);
+    for (let i = 1; i < line.length; i++) {
+      const start = line[i - 1]!;
+      const s = minus(line[i]!, start);
+      const denom = cross(r, s);
+      if (!denom) continue;
+      const diff = minus(start, a);
+      const t = cross(diff, s) / denom, u = cross(diff, r) / denom;
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      const p = plus(a, { x: t * r.x, y: t * r.y });
+      const distance = Math.hypot(p.x - pointer.x, p.y - pointer.y);
+      if (distance <= closest) { closest = distance; result = p; }
+    }
+  }
+  return result;
+}
+
+function press(m: Sketch, { target, index, point }: Extract<Action, { _tag: "Down" }>): Sketch {
+  const at = grid(m, point);
+  const d = m.drawing;
+  const { tool, pending } = m;
+  const drag = { id: target, position: point, start: point, index };
+  if (tool === "pan") return { ...m, drag: { ...drag, id: "" } };
+  const wire = d.wires.find(w => w.id === target);
+  if (wire && (pending || tool === "junction")) {
+    const id = nextId(d, "J");
+    const points = path(d, wire);
+    const a = points[index], b = points[index + 1];
+    if (!a || !b) return { ...m, notice: "Choose a wire segment." };
+    const delta = minus(b, a);
+    const length2 = delta.x ** 2 + delta.y ** 2;
+    const pointer = {
+      x: (point.x - m.offset.x) / m.zoom, y: (point.y - m.offset.y) / m.zoom,
+    };
+    const hit = crossing(d, target, a, b, pointer);
+    // Snapping next to a crossing must never short an adjacent net.
+    const p = !hit && crossing(d, target, a, b, at) ? pointer : at;
+    const t = length2 ? Math.max(0, Math.min(1, ((p.x-a.x)*delta.x + (p.y-a.y)*delta.y) / length2)) : 0;
+    if (!hit && t === 0 && index === 0) return endpoint(m, wire.from);
+    if (!hit && t === 1 && index === points.length - 2) return endpoint(m, wire.to);
+    const junction = hit ?? plus(a, { x: t * delta.x, y: t * delta.y });
+    let branched = split(d, target, index, junction, id, nextId(d, "W"));
+    // Explicit Junction at a crossing joins all segments there. Merely
+    // moving things across one another never changes electrical topology.
+    for (const other of hit ? d.wires : []) {
+      if (other === wire) continue;
+      const line = path(d, other);
+      const segment = line.findIndex((start, i) => {
+        const end = line[i + 1];
+        if (!end) return false;
+        const u = minus(start, junction), v = minus(end, junction);
+        return Math.abs(u.x * v.y - u.y * v.x) < 1e-8 && u.x * v.x + u.y * v.y <= 1e-8;
+      });
+      if (segment >= 0) branched = split(branched, other.id, segment, junction, id, nextId(branched, "W"));
+    }
+    return pending ? endpoint(m, id, branched) : commit(m, branched, id);
+  }
+  if (pending) {
+    if (d.junctions.some(j => j.id === target)) return endpoint(m, target);
+    if (target) return { ...m, notice: "Finish at a terminal circle, junction or wire." };
+    return { ...m, pending: { ...pending, bends: [...pending.bends, at] } };
+  }
+  if (target) {
+    // Negative segment indices identify existing bend handles.
+    const draggable = !wire || index < 0;
+    return { ...m, selected: target, tool: "select", drag: draggable ? drag : null };
+  }
+  if (tool === "select") return { ...m, drag, selected: "" };
+  if (tool === "junction") {
+    const id = nextId(d, "J");
+    return commit(m, { ...d, junctions: [...d.junctions, { id, at }] }, id);
+  }
+  const part = newPart(d, tool);
+  return commit(m, { ...d, symbols: [...d.symbols, { at, part, turn: 0 }] }, part.id);
+}
+
+function shifted(d: Drawing, id: string, index: number, delta: Point): Drawing {
+  return {
+    symbols: d.symbols.map(s => s.part.id === id ? { ...s, at: plus(s.at, delta) } : s),
+    junctions: d.junctions.map(j => j.id === id ? { ...j, at: plus(j.at, delta) } : j),
+    wires: d.wires.map(w => w.id === id ? {
+      ...w, bends: w.bends.map((p, i) => index === -i - 1 ? plus(p, delta) : p),
+    } : w),
+  };
+}
+
+// A gesture can produce many frames, but only one undo step.
+export function preview(m: Sketch) {
+  const { drawing, offset, drag } = m;
+  if (!drag) return { drawing, offset };
+  const delta = minus(drag.position, drag.start);
+  if (!drag.id) return { drawing, offset: plus(offset, delta) };
+  const step = { x: snap(delta.x / m.zoom), y: snap(delta.y / m.zoom) };
+  return { drawing: step.x || step.y ? shifted(drawing, drag.id, drag.index, step) : drawing, offset };
+}
+
+function change(m: Sketch, msg: Action): Sketch {
+  const { drawing: d, selected, past, future } = m;
+  const symbol = d.symbols.find(s => s.part.id === selected);
+  const idle = { ...m, drag: null, pending: null, tool: "select" as const };
+  switch (msg._tag) {
+    case "Saved": return { ...m, saved: msg.success };
+    case "View": return m;
+    case "Tool": return { ...idle, tool: msg.tool, selected: "" };
+    case "Select": return { ...idle, selected: msg.id };
+    case "Cancel": return { ...idle, selected: "" };
+    case "Endpoint": return endpoint(m, msg.id);
+    case "Down": return press(m, msg);
+    case "Motion": return { ...m, cursor: grid(m, msg.point), drag: m.drag && { ...m.drag, position: msg.point } };
+    case "Up": {
+      if (!m.drag) return m;
+      const next = preview({ ...m, drag: { ...m.drag, position: msg.point } });
+      return next.drawing === d ? { ...m, drag: null, offset: next.offset } : commit(m, next.drawing, selected);
+    }
+    case "Undo": {
+      if (m.pending) return { ...m, pending: m.pending.bends.length ? { ...m.pending, bends: m.pending.bends.slice(0, -1) } : null };
+      return past.length ? {
+        ...idle, drawing: past.at(-1)!, past: past.slice(0, -1), future: [d, ...future], selected: "",
+      } : idle;
+    }
+    case "Redo": return future.length ? {
+      ...idle, drawing: future[0]!, past: [...past, d], future: future.slice(1), selected: "",
+    } : idle;
+    case "Delete": return selected ? commit(m, remove(d, selected), "") : idle;
+    case "Clear": return commit(m, blank(), "");
+    case "Load": {
+      try { return commit(m, checkDrawing(msg.drawing), ""); }
+      catch { return { ...m, notice: "Invalid schematic. Check component IDs and wire endpoints." }; }
+    }
+    case "Rotate": case "SetValue": case "Toggle": {
+      if (!symbol) return m;
+      const p = symbol.part;
+      let part = p;
+      let turn = symbol.turn;
+      if (msg._tag === "Rotate") turn = (turn + 1) % 4;
+      if (msg._tag === "Toggle" && p.kind === "switch") part = { ...p, closed: !p.closed };
+      if (msg._tag === "SetValue") {
+        if (msg.value <= 0 && p.kind !== "source") return { ...m, notice: "Enter a positive value." };
+        if (p.kind === "resistor") part = { ...p, ohms: msg.value };
+        if (p.kind === "source") part = { ...p, volts: msg.value };
+        if (p.kind === "led") part = { ...p, drop: msg.value };
+      }
+      return commit(m, { ...d, symbols: d.symbols.map(s => s === symbol ? { ...s, part, turn } : s) }, selected);
+    }
+    case "Nudge": return symbol || d.junctions.some(j => j.id === selected)
+      ? commit(m, shifted(d, selected, 0, msg.delta), selected)
+      : { ...m, offset: minus(m.offset, msg.delta) };
+    case "Pan": return { ...m, offset: plus(m.offset, msg.delta) };
+    case "Zoom": {
+      const zoom = Math.max(0.25, Math.min(3, m.zoom + msg.delta));
+      const diff = minus(msg.center, m.offset);
+      return { ...m, zoom, offset: minus(msg.center, { x: diff.x * zoom / m.zoom, y: diff.y * zoom / m.zoom }) };
+    }
+    case "Fit": {
+      const points = [...d.symbols.map(s => s.at), ...d.junctions.map(j => j.at), ...d.wires.flatMap(w => w.bends)];
+      if (!points.length) return { ...m, zoom: 1, offset: { x: 0, y: 0 } };
+      const xs = points.map(p => p.x), ys = points.map(p => p.y);
+      const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
+      const zoom = Math.min(1.5, msg.size.x / (r - l + 200), msg.size.y / (b - t + 200));
+      return { ...m, zoom, offset: { x: (msg.size.x - (l + r) * zoom) / 2, y: 120 + (msg.size.y - (t + b) * zoom) / 2 } };
+    }
+  }
+}
+
+export function updateSketch(model: Sketch, action: Action): Sketch {
+  return change(action._tag === "Motion" || action._tag === "Up" ? model : { ...model, notice: "" }, action);
+}

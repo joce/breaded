@@ -1,0 +1,98 @@
+import type { Html } from "effect/ui/html";
+import type { Device } from "./circuit.js";
+
+const accent = "#12725b";
+const ink = "#243b38";
+
+function valueLabel(part: Device) {
+  switch (part.kind) {
+    case "source": return part.volts + " V";
+    case "resistor": return part.ohms + " Ω";
+    case "switch": return part.closed ? "Closed" : "Open";
+    case "led": return part.drop + " V";
+  }
+}
+
+// The source's long plate and the LED's anode face terminal a on the left.
+function artwork<M>(h: Html.H<M>, part: Device, lit: boolean, turn: number) {
+  const line = (d: string) => h.path.attr("d", d);
+  switch (part.kind) {
+    case "source":
+      return h.g.children(
+        line("M-60 0H-6M6 0H60M-6 -18V18M6 -10V10"),
+        h.g.attr("stroke-width", "2").children(
+          line("M-26 -12H-18M-22 -16V-8"),
+          line("M-4 0H4").attr("transform", "translate(22 -12) rotate(" + (-90 * turn) + ")"),
+        ),
+      );
+    case "resistor":
+      return line("M-60 0H-30L-25 -12 -15 12 -5 -12 5 12 15 -12 25 12 30 0H60");
+    case "switch":
+      return h.g.children(
+        line("M-60 0H-20M20 0H60"),
+        line(part.closed ? "M-20 0H20" : "M-20 0L14 -19"),
+        ...["-20", "20"].map(cx => h.circle.attrs({ cx, cy: "0", r: "4.5", fill: "#fff" })),
+      );
+    case "led":
+      return h.g.children(
+        lit ? h.circle.class("shine").attrs({ r: "19", fill: "#ff473832", stroke: "none" }) : null,
+        line("M-60 0H-13M13 0H60M13 -16V16"),
+        line("M-13 -16L13 0 -13 16Z").attr("fill", lit ? "#ff5948" : "#f8fbf8"),
+        line("M-2 -14L10 -26M3 -26H10V-19M11 -12L23 -24M16 -24H23V-17")
+          .attrs({ stroke: lit ? "#da342b" : ink, "stroke-width": "2" }),
+      );
+  }
+}
+
+/** Center at the origin. The caller places terminal targets over the two lead ends. */
+export function symbolGlyph<M>(
+  h: Html.H<M>, part: Device, turn: number, lit: boolean, selected: boolean,
+) {
+  const vertical = turn % 2 !== 0;
+  // Keep both labels upright, clear of the switch lever and light arrows.
+  const x = vertical ? (turn === 1 ? "-31" : "31") : "0";
+  const label = (text: string, y: string, color: string) => {
+    const maxChars = vertical ? 6 : 12;
+    const visible = text.length > maxChars ? text.slice(0, maxChars - 1) + "…" : text;
+    return h.svgText.attrs({
+      x, y, fill: color, "text-anchor": "middle", "font-family": "var(--mono)",
+      "font-weight": "600", "font-size": vertical ? (visible.length > 5 ? "10" : "12") : "14",
+    }).children(visible);
+  };
+  const value = vertical ? valueLabel(part).replace(" ", "") : valueLabel(part);
+  return h.g.children(
+    h.rect.attrs({
+      x: "-49", y: "-47", width: "98", height: "94", rx: "10",
+      fill: selected ? "#dbf3e9cc" : "transparent",
+      stroke: selected ? accent : "none", "stroke-width": "1.5",
+    }),
+    h.g.attrs({
+      transform: "rotate(" + turn * 90 + ")", fill: "none",
+      stroke: selected ? accent : ink, "stroke-width": "3",
+      "stroke-linecap": "round", "stroke-linejoin": "round",
+    }).children(artwork(h, part, lit, turn)),
+    label(part.id, vertical ? "-4" : "-31", selected ? accent : ink),
+    label(value, vertical ? "13" : "41", "#425e57"),
+  );
+}
+
+const icons = {
+  select: "M9 3L24 14L17 15L14 21Z",
+  pan: "M16 2V22M12 6L16 2L20 6M12 18L16 22L20 18M6 12H26M10 8L6 12L10 16M22 8L26 12L22 16",
+  junction: "M3 12H29M16 3V21",
+  resistor: "M2 12H7L8.5 7L11.5 17L14.5 7L17.5 17L20.5 7L23.5 17L25 12H30",
+  source: "M2 12H13M19 12H30M13 4V20M19 8V16M4 6H9M6.5 3.5V8.5M23 6H28",
+  switch: "M2 14H8M24 14H30M12 13L22 6M8 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0M20 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+  led: "M2 14H11M21 14H30M11 8L21 14L11 20ZM21 8V20M15 7L20 2M17 2H20V5M23 7L28 2M25 2H28V5",
+};
+
+export function paletteIcon<M>(h: Html.H<M>, kind: Device["kind"] | "junction" | "select" | "pan") {
+  return h.svg.attrs({
+    viewBox: "0 0 32 24", width: "32", height: "24", "aria-hidden": "true",
+    fill: "none", stroke: "currentColor", "stroke-width": "1.8",
+    "stroke-linecap": "round", "stroke-linejoin": "round",
+  }).children(
+    h.path.attr("d", icons[kind]),
+    kind === "junction" ? h.circle.attrs({ cx: "16", cy: "12", r: "3", fill: "currentColor" }) : null,
+  );
+}
