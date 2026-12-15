@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { resistance, type Circuit, type Device, type Report } from "./circuit.js";
-import { format, instruments, troubleshooting } from "./multimeter.js";
+import { format, instruments, scaled, troubleshooting } from "./multimeter.js";
 import { Action, type Sketch } from "./sketch.js";
 import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
@@ -13,6 +13,8 @@ import { guide, letters } from "./letters.js";
 import { isMemory, memoryImage } from "./memory.js";
 import { commonAnode, isDisplay, isDecoder, isPair, partNumber } from "./packages.js";
 import { readDrawing } from "./portable.js";
+import type { WireReading } from "./wire-readings.js";
+import parallel from "../examples/parallel.breaded.json?raw";
 import rc from "../examples/rc.breaded.json?raw";
 import filter from "../examples/ac-rc.breaded.json?raw";
 import resonance from "../examples/ac-rlc.breaded.json?raw";
@@ -34,6 +36,7 @@ const examples = [
   ["LED loop", led], ["Voltage divider", divider], ["555 clock & single step", timer],
   ["Count to nine", count],
   ["Packaged RC filter", packagedFilter],
+  ["Parallel resistors", parallel],
 ] as const;
 
 type H = Html.H<Action>;
@@ -240,13 +243,39 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
   );
 }
 
-function readings(h: H, m: Sketch, report: Report, part: Device | undefined, links: Readonly<Record<string, string>>) {
+function overlays(h: H, m: Sketch) {
+  const button = (layer: "voltage" | "current", label: string) =>
+    h.button.attr("aria-pressed", m[layer] ? "true" : "false").on("click", Action.Overlay({ layer })).children(label);
+  return h.section.class("wire-options").children(
+    h.div.class("row").children(button("voltage", "Voltage colors"), button("current", "Current flow")),
+    m.voltage ? h.p.children("DC voltage · Red is positive, blue negative and charcoal zero. Dashed wires have no reading.") : null,
+    m.current ? h.p.children("Arrows show conventional DC current. Select a wire to check its direction and amount.") : null,
+  );
+}
+
+function wireCurrent(h: H, { amps, reason, from, to }: WireReading) {
+  if (amps === null) {
+    const why = reason === "loop" ? "Ideal wires form a loop. The split between paths is unknown."
+      : reason === "floating" ? "This wire floats without a voltage reference."
+      : reason === "unsupported" ? "A logic chip lacks pin current measurements."
+      : "The circuit has no DC solution.";
+    return h.div.children(h.strong.children("Current unknown"),
+      h.div.class("net-pins").children(from + " · " + to), h.div.children(why));
+  }
+  return h.div.children(
+    h.strong.children(scaled(Math.abs(amps), "A")),
+    h.div.class("net-pins").children(amps < 0 ? to + " → " + from : from + (amps ? " → " : " · ") + to),
+  );
+}
+
+function readings(h: H, m: Sketch, report: Report, part: Device | undefined, links: Readonly<Record<string, string>>,
+  wire: WireReading | undefined) {
   const source = m.drawing.symbols.find(s => s.part.kind === "source")?.part;
   const voltage = (id: string) => {
     const net = links[id];
     if (!net) return "Unwired";
     const volts = report.measurements?.volts[net];
-    if (volts !== undefined) return format(volts) + " V";
+    if (volts !== undefined && Number.isFinite(volts)) return format(volts) + " V";
     return report.diagnostics.some(d => d.code === "Floating" && d.net === net) ? "Floating" : "—";
   };
   const device = m.selected ? part : source;
@@ -255,6 +284,7 @@ function readings(h: H, m: Sketch, report: Report, part: Device | undefined, lin
     const pins = Object.keys(links).filter(key => key.includes(".") && links[key] === links[m.selected]);
     return h.section.class("meter").children(
       source ? "Net voltage relative to " + source.id + ".b" : "Net voltage", h.output.children(voltage(m.selected)),
+      wire ? wireCurrent(h, wire) : null,
       h.small.children(pins.length ? "Connected pins" : "No component pins connected"),
       h.div.class("net-pins").children(pins.join(" · ")),
     );
@@ -262,12 +292,14 @@ function readings(h: H, m: Sketch, report: Report, part: Device | undefined, lin
   const { id, kind } = device;
   if (device.kind === "ic") return pinout(h, device, report, m.drawing.symbols.find(s => s.part.id === id)?.origin?.holes, links);
   const amps = report.measurements?.amps[id];
+  const milli = amps === undefined || Number.isFinite(amps * 1000);
   const pin = (suffix: string, name: string) => h.div.class("row").children(
     h.span.children(id + suffix + name), h.strong.children(voltage(id + suffix)),
   );
   return h.section.class("meter").children(
     kind === "source" ? "Current out of " + id + ".a" : kind === "npn" ? "Collector current · " + id : "Current through " + id + " · a → b",
-    h.output.children(amps === undefined ? "—" : format(amps * (kind === "source" ? -1000 : 1000)), h.small.children(" mA")),
+    h.output.children(amps === undefined ? "—" : format((kind === "source" ? -amps : amps) * (milli ? 1000 : 1)),
+      h.small.children(milli ? " mA" : " A")),
     pin(".a", kind === "led" || kind === "diode" ? " · anode" : kind === "source" ? " · +" : kind === "npn" ? " · C" : ""),
     kind === "npn" ? pin(".base", "") : null,
     pin(".b", kind === "led" || kind === "diode" ? " · cathode" : kind === "source" ? " · −" : kind === "npn" ? " · E" : ""),
@@ -286,9 +318,11 @@ export function analyzers<M>(h: Html.H<M>, circuit: Circuit, onEmit: (event: { o
   );
 }
 
-export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, names: Readonly<Record<string, string>>) {
+export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, names: Readonly<Record<string, string>>,
+  wires: readonly WireReading[]) {
   const { drawing, selected } = m;
   const symbol = drawing.symbols.find(s => s.part.id === selected);
+  const wire = wires.find(w => w.id === selected);
   const part = symbol?.part;
   const strip = drawing.junctions.find(j => j.id === selected)?.strip;
   const option = (id: string, name: string) => h.option.attr("value", id).children(id + " · " + name);
@@ -296,6 +330,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
   return h.aside.class("inspector").children(
     letters(h, report, id => drawing.symbols.find(s => s.part.id === id)!.at),
     instruments(h, circuit, report, names, m.meter, m.selected, meter => Action.Meter({ meter })),
+    drawing.wires.length ? overlays(h, m) : null,
     analyzers(h, circuit, event => Action.Files({ open: event.open })),
     h.details.class("examples").children(h.summary.children("Example circuits"),
       h.form.on("submit", ({ fields }) => {
@@ -342,10 +377,10 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
         h.li.children("Click two terminal circles to join them. Click the grid in between to add a bend."),
         h.li.children("Wire + through the switch and resistor to the LED’s anode (a). Connect its cathode (b) to −."),
       ),
-    ) : m.meter.open ? null : readings(h, m, report, part, names),
+    ) : m.meter.open && !wire ? null : readings(h, m, report, part, names, wire),
     ...(empty ? [] : troubleshooting(h, circuit, report, id => Action.Locate({ id }))),
     m.pending ? h.p.children("Wiring from " + m.pending.from + ". Click a pin or wire to finish, or the grid to bend.")
-      : !empty && !selected && !m.meter.open ? h.p.children("Click a part to edit it or a wire to measure its voltage.") : null,
+      : !empty && !selected && !m.meter.open ? h.p.children("Click a part to edit it or a wire to measure voltage and current.") : null,
     h.div.class("sketch-keys").children(
       h.div.children("R rotate · Delete remove · Esc cancel"),
       h.div.children("Arrows move or pan · Ctrl+Z undo"),

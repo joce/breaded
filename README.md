@@ -132,6 +132,28 @@ measurements without a browser. The [drawing tests](test/drawing.test.js)
 show its JSON structure. Wires reference named pins or junctions, so
 moving a symbol keeps it connected.
 
+### Follow the current
+
+Load **Parallel resistors** from **Example circuits**. Turn on **Voltage
+colors** and **Current flow**. Both resistors see the same 5 V. Which one
+carries more current? Select W1 to see 7.50 mA from the supply. At J1,
+5.00 mA goes through R1 (1 kΩ) and 2.50 mA through R2 (2 kΩ). Try
+changing R2 to 1 kΩ and predict the new current in W1.
+
+Colors show voltage relative to the supply return. Red is positive,
+blue negative and charcoal zero. The strongest color marks the largest
+magnitude in this drawing. Dashed wires have no voltage reading. Arrows
+show conventional current at the DC operating point. The dots move at
+one speed and disappear with reduced motion. Use the scope for changes
+over time. Select a wire for exact values, even with both layers off.
+
+Pipe a saved schematic into `node dist/cli.js --wires -`. Each wire lists
+its endpoints, volts and signed amps. Positive means `from` to `to`.
+W4 in [the example](examples/parallel.breaded.json) reads −0.0025 A
+because it was drawn from R2 back to J1. A null current comes with a
+reason. An ideal wire loop has no unique split, a floating wire has no
+reference, logic chips lack pin currents, or the DC solve failed.
+
 ## Wire a breadboard
 
 Choose **Wire board**, add a breadboard and open **Build First light** in

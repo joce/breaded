@@ -8,6 +8,7 @@ import { stepClock } from "./timepiece.js";
 import { fromBoard } from "./convert.js";
 import { edit, emptyCircuit, inspect } from "./circuit.js";
 import { compileDrawing, nets } from "./drawing.js";
+import { wireReadings } from "./wire-readings.js";
 import { defaults, evaluate, parseProject } from "./lesson.js";
 import { measure } from "./measure.js";
 import { advice } from "./advice.js";
@@ -114,10 +115,15 @@ const run = Effect.gen(function* () {
     const drawing = fromBoard(data);
     return value.kind === "board" ? drawingFile(drawing, requires) : drawing;
   });
-  if (mode === "--schematic") return yield* attempt(() => {
+  if (mode === "--wires" || mode === "--schematic") return yield* attempt(() => {
     const drawing = readDrawing(JSON.parse(input)).data;
     const circuit = compileDrawing(drawing);
-    return { circuit, nets: nets(drawing), ...inspect(circuit) };
+    const report = inspect(circuit);
+    const names = nets(drawing);
+    if (mode === "--schematic") return { circuit, nets: names, ...report };
+    const source = circuit.parts.find(p => p.kind === "source");
+    return { reference: source ? source.id + ".b" : null, wires: wireReadings(drawing, report, names),
+      diagnostics: report.diagnostics };
   });
   if (mode === "--commands") {
     const commands: unknown = yield* attempt(() => JSON.parse(input));

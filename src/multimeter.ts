@@ -10,6 +10,10 @@ export function format(value: number) {
   return size >= 10000 || (size > 0 && size < 0.01) ? value.toExponential(2) : value.toFixed(2);
 }
 
+export function scaled(n: number | null, unit: string) {
+  return n === null ? "Unavailable" : Number.isFinite(n * 1000) ? format(n * 1000) + " m" + unit : format(n) + " " + unit;
+}
+
 export function instruments<M>(
   h: Html.H<M>, circuit: Circuit, report: Report, points: Readonly<Record<string, string>>,
   meter: Meter, selected: string, change: (next: Meter) => M,
@@ -41,8 +45,6 @@ export function instruments<M>(
     select(name, key, options),
   );
   const { volts, amps, watts } = measure(circuit, report, red, black, branch, points);
-  const scaled = (n: number | null, unit: string) =>
-    n === null ? "Unavailable" : Number.isFinite(n * 1000) ? format(n * 1000) + " m" + unit : format(n) + " " + unit;
   return h.div.children(
     heading,
     h.section.class("meter multimeter").children(

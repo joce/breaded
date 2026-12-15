@@ -19,6 +19,10 @@
 .inspector label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600 }
 .inspector button { min-height: 36px; font-size: 13px; padding: 7px 12px; white-space: nowrap }
 .inspector .primary:hover { background: var(--green); color: white }
+.inspector .wire-options .row { gap: 6px; flex-wrap: wrap }
+.inspector .wire-options button { flex: 1; padding: 7px; border-color: var(--rule) }
+.inspector .wire-options button[aria-pressed=true] { background: var(--green); color: white }
+.inspector .wire-options p { font-size: 12px; margin-top: 7px; line-height: 1.45 }
 .inspector .edit-actions { margin-top: 10px; gap: 8px }
 .inspector .edit-actions button { flex: 1; border-color: var(--rule) }
 .inspector .remove { color: #a33d16 }

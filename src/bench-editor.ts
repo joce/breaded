@@ -43,16 +43,7 @@ const Save = Command.make("SaveBench", { args: { text: Schema.String, stored: Sc
 );
 
 const Measure = Command.make("MeasureBench", { args: { delta: Schema.Finite } }, ({ delta }) =>
-  Effect.sync(() => {
-    // Fit the entire board between the floating toolbar and zoom controls,
-    // including when the palette wraps onto another row.
-    const top = document.querySelector(".bench .toolstrip")?.getBoundingClientRect().bottom;
-    const bottom = document.querySelector(".bench .paper-footer")?.getBoundingClientRect().top;
-    const size = paperSize();
-    return top && bottom && bottom > top
-      ? Act.Resize({ delta, top, size: { x: size.x, y: Math.max(120, bottom - top) } })
-      : Act.Resize({ delta, size });
-  }),
+  Effect.sync(() => Act.Resize({ delta, ...paperSize() })),
 );
 
 const Generate = Command.make("GenerateSchematic", {

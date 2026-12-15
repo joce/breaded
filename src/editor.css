@@ -25,11 +25,20 @@
 #paper.panning, #paper .component, .joint, .bend { cursor: grab }
 #paper:active { cursor: grabbing }
 #paper .wirepath { fill: none; stroke-linecap: round; stroke-linejoin: round; cursor: pointer }
-#paper .copper { stroke: #146c57; stroke-width: 3.5 }
+#paper .copper { stroke-width: 3.5 }
+#paper .unknown .copper { stroke-dasharray: 6 6 }
+#paper .flow-dots { stroke: white; stroke-width: 2.2; stroke-dasharray: 1 16; animation: wire-flow .8s linear infinite }
+#paper .flow-arrow { fill: #172c25; stroke: white; stroke-width: 1.25 }
+@keyframes wire-flow { to { stroke-dashoffset: -17 } }
+@media (prefers-reduced-motion: reduce) {
+  #paper .flow-dots { display: none; animation: none }
+}
 #paper .joint { fill: #146c57; stroke: #fff; stroke-width: 1.5 }
 #paper .terminal .contact, #paper .bend { stroke: #13705a; stroke-width: 2 }
 #paper .bend { stroke: #99500c; fill: #fff }
-#paper .active .copper, #paper .wirepath:hover .copper { stroke: #ce6911; stroke-width: 5 }
+#paper .wirepath:is(.active, :hover) .copper { stroke-width: 5 }
+#paper .wirepath:not(.tinted):is(.active, :hover) .copper { stroke: #ce6911 }
+#paper .tinted:is(.active, :hover) .insulation { stroke: #ffbd59 }
 #paper .joint.active, #paper .terminal.active .contact, #paper .terminal:hover .contact { fill: #ffb541; stroke: #9e4e13 }
 #paper .terminal:focus-visible, #paper .component:focus-visible { outline: 2px solid #e0812e }
 #paper .rubber { fill: none; stroke: #bd651c; stroke-width: 3; stroke-dasharray: 6 4; pointer-events: none }

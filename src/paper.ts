@@ -4,6 +4,7 @@ import { inspect, pinsOf, sides } from "./circuit.js";
 import { type Drawing, type Point, compileDrawing, nets, path, position, terminal } from "./drawing.js";
 import { Action, type Sketch, newPart, preview } from "./sketch.js";
 import { symbolGlyph } from "./symbols.js";
+import { wireReadings, type WireReading } from "./wire-readings.js";
 
 type H = Html.H<Action>;
 const translate = ({ x, y }: Point) => "translate(" + x + " " + y + ")";
@@ -24,14 +25,43 @@ function pin(h: H, m: Sketch, id: string, point: Point, connected: boolean, acti
     );
 }
 
-function wires(h: H, m: Sketch, d: Drawing, names: Readonly<Record<string, string>>) {
+function potential(volts: number, peak: number) {
+  const strength = peak ? Math.abs(volts) / peak : 0;
+  return "hsl(" + (volts < 0 ? 216 : 350) + " " + 78 * strength + "% " + (22 + 21 * strength) + "%)";
+}
+
+function flow(h: H, line: readonly Point[]) {
+  // Place one stationary arrow on the longest run, clear of bends and pins.
+  let length = 0;
+  let transform = "";
+  for (let i = 1; i < line.length; ++i) {
+    const a = line[i - 1]!, b = line[i]!;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance <= length) continue;
+    length = distance;
+    transform = translate({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) +
+      " rotate(" + Math.atan2(dy, dx) * 180 / Math.PI + ")";
+  }
+  return h.g.attrs({ "pointer-events": "none", "aria-hidden": "true" }).children(
+    h.polyline.class("flow-dots").attr("points", points(line)),
+    length >= 24 ? h.path.class("flow-arrow").attrs({ d: "M-5 -6L6 0 -5 6Z", transform }) : null,
+  );
+}
+
+function wires(h: H, m: Sketch, d: Drawing, names: Readonly<Record<string, string>>, readings: readonly WireReading[]) {
   const active = names[m.selected];
-  return d.wires.map(w => {
+  const peak = m.voltage ? readings.reduce((v, r) => Math.max(v, Math.abs(r.volts ?? 0)), 0) : 0;
+  return d.wires.map((w, index) => {
     const line = path(d, w);
-    return h.g.class("wirepath" + (active === names[w.id] ? " active" : "")).children(
+    const { volts, amps } = readings[index] ?? { volts: null, amps: null };
+    const tint = !m.voltage ? "" : volts === null ? " tinted unknown" : " tinted";
+    return h.g.class("wirepath" + tint + (active === names[w.id] ? " active" : "")).children(
       // The underlay makes insulated crossings distinct from junction dots.
-      h.polyline.attrs({ points: points(line), stroke: "#eff3ef", "stroke-width": "10" }),
-      h.polyline.class("copper").attr("points", points(line)),
+      h.polyline.class("insulation").attrs({ points: points(line), stroke: "#eff3ef", "stroke-width": "10" }),
+      h.polyline.class("copper").attrs({ points: points(line),
+        stroke: !m.voltage ? "#146c57" : volts === null ? "#79877e" : potential(volts, peak) }),
+      m.current && amps ? flow(h, amps < 0 ? line.toReversed() : line) : null,
       ...line.slice(1).map((p, i) =>
         h.line.attrs({
           x1: String(line[i]!.x), y1: String(line[i]!.y), x2: String(p.x), y2: String(p.y),
@@ -49,6 +79,8 @@ export function paper(h: H, m: Sketch) {
   const circuit = compileDrawing(d);
   const report = inspect(circuit);
   const names = nets(d);
+  const readings = m.current || m.voltage || d.wires.some(w => w.id === m.selected)
+    ? wireReadings(d, report, names) : [];
   const { tool, pending, cursor } = m;
   const placing = tool !== "select" && tool !== "pan" && tool !== "junction";
   const track = placing || !!pending || m.drag !== null;
@@ -70,7 +102,7 @@ export function paper(h: H, m: Sketch) {
       ),
       h.rect.attrs({ width: "100%", height: "100%", fill: "url(#grid)" }),
       h.g.attr("transform", translate(offset) + " scale(" + m.zoom + ")").children(
-        ...wires(h, m, d, names),
+        ...wires(h, m, d, names, readings),
         ...d.junctions.map(node =>
           h.circle.class("joint" + (active(node.id) || m.selected === node.id ? " active" : ""))
             .attrs({ transform: translate(node.at), r: "7", tabindex: "0", role: "button", "aria-label": "Junction " + node.id })
@@ -101,5 +133,5 @@ export function paper(h: H, m: Sketch) {
           .children(symbolGlyph(h, newPart(d, tool, m.custom), 0, false, false)) : null,
       ),
     );
-  return { canvas, circuit, report, names };
+  return { canvas, circuit, report, names, readings };
 }
