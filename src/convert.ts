@@ -1,5 +1,6 @@
 import { analyzeBench, baseHole, occupiedHoles, type Bench, type Mounted } from "./bench.js";
 import { sides, type Side } from "./circuit.js";
+import { symbolExtent } from "./packages.js";
 import { terminal, type Drawing, type Node, type SymbolPart, type Wire } from "./drawing.js";
 
 type Contact = { item: Mounted; side: Side; pin: string; opposite: string };
@@ -88,7 +89,7 @@ export function fromBoard(bench: Bench): Drawing {
     // Each pin owns a column and each shared net owns a row. The contacts
     // are already in left-to-right order, so each track segment is drawn once.
     const tracks = [...groups.values()].filter(group => group.length > 1).length;
-    const extent = (item: Mounted) => item.part.kind === "ic" ? sides(item.part).length * 10 : 0;
+    const extent = (item: Mounted) => item.part.kind === "ic" ? symbolExtent(item.part) : 0;
     const gap = Math.max(parts.some(item => item.part.kind === "npn") ? 140 : 100, ...parts.map(p => extent(p) + 80));
     const y = 80 + gap + tracks * 40;
     let left = 20;

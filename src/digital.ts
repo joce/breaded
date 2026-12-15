@@ -1,12 +1,18 @@
 import type { Circuit, Device, Diagnostic, Report } from "./circuit.js";
 import { prepare, type Part, type Reading } from "./dc.js";
 import { nand, simulateLogic, type Drive, type Gate, type Level } from "./logic.js";
-import { ls00Gates, packagePins, type IC } from "./packages.js";
+import { isDecoder, isDisplay, ls00Gates, packagePins, type IC } from "./packages.js";
+import { counterGates } from "./counter.js";
+import { connectDisplays, decoderGates, decoderLimit, illuminated, segmentDrop } from "./segments.js";
 import { compileChip } from "./combinational.js";
 import { oscillator, type Capacitor, type Oscillator } from "./astable.js";
 import { timerEdges, type Manual } from "./timer.js";
 
-export type LogicFrame = { time: number; pins: Record<string, Level> };
+export type LogicFrame = {
+  time: number;
+  pins: Record<string, Level>;
+  displays?: Record<string, { lit: string; digit: number | null }>;
+};
 type Supply = Extract<Device, { kind: "source" }> & { a: string; b: string };
 // Roundoff in a divider at exactly 0.8 V or 2 V can move the last bit.
 const margin = 32 * Number.EPSILON;
@@ -14,7 +20,9 @@ const ttl = (v: number): Level => v <= 0.8 + margin ? "0" : v >= 2 - margin ? "1
 
 function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
   const pin = (n: number) => part.id + "." + n;
-  if (part.chip === "NE555") return [];
+  if (part.chip === "NE555" || isDisplay(part.chip)) return [];
+  if (part.chip === "BCD10") return counterGates(part.id, net);
+  if (isDecoder(part.chip)) return decoderGates(part.id, net, part.chip === "BCD-CA");
   if (part.chip !== "74LS00") {
     const behavior = compileChip(part.chip);
     const inputs = behavior.inputs.map(n => net(pin(n)));
@@ -39,18 +47,24 @@ function wiring({ parts, connections }: Circuit) {
     return name;
   }
   const net = (pin: string) => root(connections[pin] ?? "@" + pin);
+  const links: Part[] = [];
   for (const part of parts) {
-    if (part.kind !== "switch" || !part.closed) continue;
-    const a = net(part.id + ".a"), b = net(part.id + ".b");
-    if (a !== b) parent.set(a < b ? b : a, a < b ? a : b);
+    const display = part.kind === "ic" && isDisplay(part.chip);
+    if (!display && (part.kind !== "switch" || !part.closed)) continue;
+    const left = part.id + (display ? ".3" : ".a"), right = part.id + (display ? ".8" : ".b");
+    const a = net(left), b = net(right);
+    if (a === b) continue;
+    if (display) links.push({ kind: "switch", closed: true, id: part.id + ".COM",
+      a: connections[left] ?? "@" + left, b: connections[right] ?? "@" + right });
+    parent.set(a < b ? b : a, a < b ? a : b);
   }
-  return net;
+  return { net, links };
 }
 
 function compile(circuit: Circuit) {
   const { parts, connections } = circuit;
   if (parts.length > 128) throw new Error("Use up to 128 components in a logic circuit.");
-  const net = wiring(circuit);
+  const { net, links } = wiring(circuit);
   const diagnostics: Diagnostic[] = [];
   const chips = parts.filter(p => p.kind === "ic");
   const supplies: Supply[] = [], resistors: Part[] = [];
@@ -85,6 +99,8 @@ function compile(circuit: Circuit) {
     return packagePins(chip).map(p => ({ ...p, pin: chip.id + "." + p.number, part: chip.id }));
   });
   const components = [...supplies, ...resistors, ...capacitors, ...(led ? [led] : [])];
+  const displays = connectDisplays(chips, net, components, ground, diagnostics);
+  const decoderRails = new Map<string, number>();
   for (const chip of chips) {
     const labels = terminals.filter(p => p.part === chip.id);
     const positive = labels.find(p => p.role === "power");
@@ -102,7 +118,10 @@ function compile(circuit: Circuit) {
         supply.volts >= 4.75 && supply.volts <= 5.25) {
       if (chip.chip === "NE555") {
         clocks.push(oscillator(chip.id, supply.volts, net, components, terminals));
-      } else gates.push(...gatesFor(chip, net));
+      } else {
+        if (isDecoder(chip.chip)) decoderRails.set(chip.id, supply.volts);
+        gates.push(...gatesFor(chip, net));
+      }
     } else {
       if (chip.chip === "NE555") unpowered.add(chip.id);
       diagnostics.push({ code: "MissingPower", part: chip.id, pin: net(gnd) === ground ? power : gnd,
@@ -149,7 +168,8 @@ function compile(circuit: Circuit) {
       throw new Error(p.pin + " receives a gate output through a load. Use a direct wire between logic pins.");
     }
   }
-  return { net, terminals, supplies, ground, gates, clocks, outputs, missingTimer, direct, parallel, resistors, led, diagnostics };
+  return { net, links, terminals, supplies, ground, gates, clocks, outputs, missingTimer,
+    direct, parallel, resistors, led, diagnostics, displays, decoderRails };
 }
 type Network = ReturnType<typeof compile>;
 
@@ -171,6 +191,13 @@ function inputs(n: Network, until: number, dc: boolean, manual?: Manual) {
   function schedule(s: Supply, time: number, volts: number) {
     if (drives.length >= 4096) throw new Error("Too many input edges. Shorten the logic trace.");
     drives.push({ time, pin: s.id + ".a", net: s.a, value: ttl(volts) });
+    // A segment can cross its forward drop even if both phases are
+    // the same TTL bit. Retain these analog-source edges in the trace.
+    if (s.pulse && s.volts !== s.pulse.low && ttl(s.volts) === ttl(s.pulse.low)
+        && n.displays.some(d => d.contacts.some(c => c.drive === s.a))) {
+      const marker = "@phase:" + s.id;
+      drives.push({ time, pin: marker, net: marker, value: volts === s.volts ? "1" : "0" });
+    }
     if (!changes.has(time)) changes.set(time, new Map());
     changes.get(time)!.set(s.id, volts);
   }
@@ -188,7 +215,8 @@ function inputs(n: Network, until: number, dc: boolean, manual?: Manual) {
     }
   }
   // Determine weak pulls and divider levels before attaching the output loads.
-  const nodes = new Set(n.terminals.filter(p => p.role !== "analog").map(p => n.net(p.pin)).filter(name => !n.direct.has(name)));
+  const nodes = new Set(n.terminals.filter(p => !["analog", "segment", "common"].includes(p.role))
+    .map(p => n.net(p.pin)).filter(name => !n.direct.has(name)));
   if (n.resistors.length && !n.parallel && nodes.size) {
     const bias = prepare([...n.supplies, ...n.resistors], n.ground, 0);
     const volts = new Map<string, number>();
@@ -219,12 +247,15 @@ function run(n: Network, until: number, dc: boolean, manual?: Manual) {
     diagnostics.push({ ...warning, ...(owner ? { part: owner.part, pin: owner.pin } : {}) });
   }
   const digital = terminals.filter(p => p.role !== "analog");
-  const frames = result.frames.map(({ time, levels }) => ({
-    time, pins: Object.fromEntries(digital.map(p => {
+  const frames = result.frames.map(({ time, levels }): LogicFrame => {
+    const pins = Object.fromEntries(digital.map(p => {
       const name = net(p.pin);
       return [p.pin, Object.hasOwn(levels, name) ? levels[name]! : "Z"] as const;
-    })),
-  }));
+    }));
+    if (!n.displays.length) return { time, pins };
+    const displays = Object.fromEntries(n.displays.map(screen => [screen.id, illuminated(screen, levels, pins, dc ? 0 : time)]));
+    return { time, pins, displays };
+  });
   const last = frames.at(-1)!;
   for (const p of terminals) {
     if (p.role !== "input") continue;
@@ -253,6 +284,17 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
   // Restore the two sides of each switch so its branch current is measurable.
   const ends = (id: string) => ({ a: circuit.connections[id + ".a"]!, b: circuit.connections[id + ".b"]! });
   const branches: Part[] = [...n.supplies, ...n.resistors].map(p => ({ ...p, ...ends(p.id) }));
+  branches.push(...n.links);
+  for (const screen of n.displays) {
+    const { lit } = illuminated(screen, levels, {});
+    const common = circuit.connections[screen.id + ".3"] ?? "@" + screen.id + ".3";
+    for (const { pin, letter } of screen.contacts) {
+      if (!lit.includes(letter)) continue;
+      const segment = circuit.connections[pin]!;
+      branches.push({ id: pin, kind: "led", drop: segmentDrop,
+        a: screen.anode ? common : segment, b: screen.anode ? segment : common });
+    }
+  }
   // Snapshot at startup. Hold C at its initial voltage, represent the
   // control divider by its unloaded potential, and ground DISCH only
   // when the internal discharge switch conducts.
@@ -291,7 +333,9 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
       }
       continue;
     }
-    const volts = value === "1" ? 3.4 : 0.35;
+    const id = gate.pin.split(".")[0]!;
+    const rail = n.decoderRails.get(id);
+    const volts = value === "1" ? rail ?? 3.4 : rail ? 0 : 0.35;
     if (!loads.has(gate.net)) {
       // Logic inputs draw zero current. No matrix rows for open outputs,
       // even on a package with many channels or unused breadboard pins.
@@ -299,8 +343,12 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
       continue;
     }
     outputs.set(gate.pin, value);
-    branches.push({ kind: "source", id: gate.pin, volts,
-      a: circuit.connections[gate.pin] ?? gate.net, b: n.ground });
+    const a = circuit.connections[gate.pin] ?? gate.net;
+    // A decoder's push-pull stage connects to a rail. Charge the actual
+    // supply for every illuminated segment in either polarity.
+    if (rail) branches.push({ kind: "switch", closed: true, id: gate.pin,
+      a, b: circuit.connections[id + (value === "1" ? ".16" : ".8")]! });
+    else branches.push({ kind: "source", id: gate.pin, volts, a, b: n.ground });
   }
   const inputs = new Map(branches.flatMap(p => p.kind === "source" ? [[p.id, p.volts] as const] : []));
   const solve = () => prepare(branches, n.ground!, 0)(inputs);
@@ -318,7 +366,7 @@ function loaded(n: Network, circuit: Circuit, levels: Record<string, Level>): Re
     });
   }
   for (const [pin, level] of outputs) {
-    const limit = level === "0" ? 8 : 0.4;
+    const limit = n.decoderRails.has(pin.split(".")[0]!) ? decoderLimit * 1000 : level === "0" ? 8 : 0.4;
     if (Math.abs(solution.amps.get(pin)!) * 1000 > limit + 1e-9) n.diagnostics.push({
       code: "Overcurrent", pin, part: pin.split(".")[0]!,
       message: pin + " exceeds the modeled " + limit + " mA output limit. Increase the load resistance.",

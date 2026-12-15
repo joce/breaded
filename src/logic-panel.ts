@@ -3,8 +3,9 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Device, type Circuit, type Report } from "./circuit.js";
 import { logicTrace, type LogicFrame } from "./digital.js";
-import { ls00Gates, packagePins, partNumber, type IC } from "./packages.js";
+import { isDisplay, ls00Gates, packagePins, partNumber, type IC } from "./packages.js";
 import { capacitorVoltage, timing, type Timer } from "./timer.js";
+import { sevenSegment } from "./segment-art.js";
 
 const meanings = { "0": "Low", "1": "High", X: "Unknown", Z: "Floating" };
 export function pinout<M>(h: Html.H<M>, part: IC, report: Report, holes?: readonly string[]) {
@@ -162,6 +163,14 @@ function display(h: H, circuit: Circuit, state: State) {
   const clocks = chips.filter(p => p.chip === "NE555");
   const groups = chips.filter(p => p.chip !== "NE555").flatMap(p => {
     const pin = (n: number) => p.id + "." + n;
+    if (p.chip === "BCD10") return [
+      { label: p.id + " · Clock and BCD", pins: [1, 6, 7, 8, 9].map(pin) },
+      { label: p.id + " · Reset and carry", pins: [1, 2, 3, 4].map(pin) },
+    ];
+    if (isDisplay(p.chip)) return [
+      { label: p.id + " · Segments a–d", pins: [7, 6, 4, 2].map(pin) },
+      { label: p.id + " · Segments e–g and point", pins: [1, 9, 10, 5].map(pin) },
+    ];
     if (p.chip === "74LS00") return ls00Gates.map((numbers, i) => ({
       label: p.id + " · NAND " + (i + 1), pins: numbers.map(pin),
     }));
@@ -196,6 +205,9 @@ function display(h: H, circuit: Circuit, state: State) {
     const crowded = oscillator && !oscillator.reset && until > 40 * timing(oscillator).period;
     const cap = crowded ? undefined : oscillator;
     const active = frames.findLast(f => f.time <= cursor)!;
+    const screens = Object.entries(active.displays ?? {});
+    const nextDigit = screens.length ? frames.find(frame => frame.time > cursor && screens.some(([id, screen]) =>
+      screen.lit !== frame.displays?.[id]?.lit)) : undefined;
     const changes = frames.filter((f, i) => i === 0 || pins.some(pin => f.pins[pin] !== frames[i - 1]!.pins[pin]));
     function step(label: string, frame?: LogicFrame) {
       const button = h.button.on("click", Event.Seek({ cursor: frame?.time ?? cursor }));
@@ -204,6 +216,14 @@ function display(h: H, circuit: Circuit, state: State) {
     return h.div.children(controls, window,
       clock ? clockControls(h, state, clock.id, clock.reset) : null,
       h.section.class("scope-screen").children(
+        screens.length ? h.div.class("display-row").attr("aria-live", "polite").children(
+          ...screens.map(([id, s]) => h.div.class("display-reading").children(
+            h.svg.attrs({ viewBox: "-32 -48 64 96", width: "46", height: "69" }).children(sevenSegment(h, s.lit)),
+            h.div.children(h.strong.children(id + " · " + (s.digit ?? (s.lit ? "Partial" : "Blank"))),
+              h.div.children(s.lit || "All off")),
+          )),
+          step("Next digit", nextDigit),
+        ) : null,
         plot(h, frames, pins, until, cursor, cap),
         h.input.attrs({ type: "range", min: "0", max: String(until), step: "1", "aria-label": "Logic cursor" }).value(String(cursor))
           .on("input", ({ value }) => Event.Seek({ cursor: Number(value) })),
@@ -222,6 +242,7 @@ function display(h: H, circuit: Circuit, state: State) {
         ? "A 10 ms button press replaces the clock on " + target + ".3 in this trace. Bounce repeats a contact. Debounce waits for 3 ms of stability. Changing either replays all presses."
         : crowded ? "Shorten the time span to see the capacitor waveform."
         : oscillator ? "The capacitor charges while OUT is high and discharges while it’s low. Period and high time exclude the first charge."
+        : screens.length ? "Next digit follows changes on the display. Next edge follows the selected pins. Segment traces show the signals before each resistor."
         : "The last line is the output. Step between changes to measure its delay. X means unknown and Z means floating."),
       ...diagnostics.slice(0, 8).map(d => h.p.class("wiring-note").children(d.message)),
     );
@@ -244,7 +265,12 @@ export const Analyzer = Html.component({
         return $.set({ ...$.model, open, cursor: 0, group: 0, source: 0, target: "", count: 0, until }).emit(Events.Visible({ open }));
       }
       case "Mode": return e.target === $.model.target ? $.model : { ...$.model, target: e.target, cursor: 0, count: 0 };
-      case "Pulse": return { ...$.model, cursor: $.model.count * slot + 8 * ms, count: $.model.count + 1 };
+      case "Pulse": {
+        // Inspect the settled digit after release bounce. With no display,
+        // park inside the pulse so the active clock level is easy to see.
+        const digit = $.props.circuit.parts.some(p => p.kind === "ic" && isDisplay(p.chip));
+        return { ...$.model, cursor: $.model.count * slot + (digit ? 18 : 8) * ms, count: $.model.count + 1 };
+      }
       case "Clear": return { ...$.model, count: 0, cursor: 0 };
       case "Bounce": return { ...$.model, bounce: !$.model.bounce };
       case "Debounce": return { ...$.model, debounce: !$.model.debounce };

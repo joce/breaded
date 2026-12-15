@@ -44,6 +44,18 @@
 .inspector .examples form, .inspector .tolerance form, .signal form, .inspector .tolerance { margin-block: 10px }
 .inspector .tolerance input { margin-top: 6px }
 .editor .toolstrip { max-width: 100%; flex-wrap: wrap; justify-content: center }
+.toolstrip .more-chips {
+  width: 88px; padding: 8px 5px; margin-right: 3px; font: 600 12px system-ui;
+  border-radius: 7px; border: 1px solid #ced9d2; background: #f6faf7; color: #234b42; cursor: pointer;
+}
+.toolstrip .more-chips.placing { background: #203e37; color: #fff }
+.toolstrip .more-chips option { background: white; color: #203e37 }
+.display-row, .display-reading { display: flex; align-items: center; gap: 12px }
+.display-row { flex-wrap: wrap; padding-bottom: 11px; margin-bottom: 10px; border-bottom: 1px solid #34514c }
+.display-reading { padding-right: 7px; font-size: 14px; gap: 8px }
+.display-reading strong { color: #ffe0ab; font-size: 16px }
+.scope .display-row button { margin-left: auto; color: #effff9; background: #284d47; border-color: #467169 }
+.scope .display-row button:hover { background: #37605c }
 @media (min-width: 901px) and (max-width: 1160px), (max-width: 780px) {
   .editor .toolstrip button { min-width: 46px; padding-inline: 5px; font-size: 11px }
 }

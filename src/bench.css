@@ -33,7 +33,8 @@
 .bench-panel details { margin-top: 10px }
 .bench-panel details.first-loop { padding: 10px 0; border-bottom: 1px solid var(--rule); color: var(--green) }
 .bench-panel summary { cursor: pointer }
-.bench-panel details p { color: #dbefe3; margin-top: 8px }
+.bench-panel details p { color: #51645e; margin-top: 8px }
+.bench-panel .meter details p { color: #dbefe3 }
 @media (max-width: 1200px) { .shell .lesson, .shell .saved { display: none } }
 @media (max-width: 980px) {
   .shell header { padding-inline: 12px; gap: 6px }

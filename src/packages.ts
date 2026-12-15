@@ -4,7 +4,7 @@ export type IC = Extract<Device, { kind: "ic" }>;
 export interface PackagePin {
   readonly number: number;
   readonly name: string;
-  readonly role: "input" | "output" | "power" | "ground" | "nc" | "analog";
+  readonly role: "input" | "output" | "power" | "ground" | "nc" | "analog" | "segment" | "common";
 }
 
 // TI SDLS025D §5, N package, top view. Numbering runs counterclockwise.
@@ -30,21 +30,50 @@ const ne555: readonly PackagePin[] = [
 export const ls00Gates = [[1, 2, 3], [4, 5, 6], [10, 9, 8], [13, 12, 11]] as const;
 export const partNumber = ({ chip }: IC) => typeof chip === "string" ? chip : chip.id;
 
+// Breaded teaching packages. Decoder and counter count bits from the LSB.
+function logicPins(names: string[], inputs: number): PackagePin[] {
+  return names.map((name, i) => ({
+    name, number: i + 1, role: name === "GND" ? "ground" : name === "VCC" ? "power" :
+      name === "NC" ? "nc" : i < inputs ? "input" : "output",
+  }));
+}
+const decade = logicPins(["CLK", "RESET", "EN", "CARRY", "GND", "Q3", "Q2", "Q1", "Q0", "VCC"], 3);
+const decoder = logicPins(["D0", "D1", "D2", "D3", "NC", "NC", "NC", "GND", "g", "f", "e", "d", "c", "b", "a", "VCC"], 4);
+
+// Kingbright SC56-11EWA / SA56-11EWA numbering on a compact carrier.
+const seven: PackagePin[] = ["e", "d", "COM", "c", "DP", "b", "a", "COM", "f", "g"].map((name, i) => ({
+  number: i + 1, name, role: name === "COM" ? "common" : "segment",
+}));
+export const isDisplay = (chip: IC["chip"]) => chip === "SEG7-CC" || chip === "SEG7-CA";
+export const isDecoder = (chip: IC["chip"]) => chip === "BCD-CC" || chip === "BCD-CA";
+
 /** Sparse definitions leave unused physical contacts in the package. */
 export function packagePins({ chip }: IC): readonly PackagePin[] {
   if (chip === "74LS00") return ls00;
   if (chip === "NE555") return ne555;
+  if (chip === "BCD10") return decade;
+  if (isDecoder(chip)) return decoder;
+  if (isDisplay(chip)) return seven;
   const pins = new Map(chip.pins.map(p => [p.number, p]));
   const size = Math.max(4, 2 * Math.ceil(Math.max(...pins.keys()) / 2));
   if (size > 60) throw new Error("Pin number exceeds the board's 60-pin limit.");
   return Array.from({ length: size }, (_, i) => pins.get(i + 1) ?? { name: "NC", number: i + 1, role: "nc" });
 }
 
+// Group the bars on the schematic in decoder order. The physical
+// package keeps its original numbering around the two rows.
+const displayLeft = [5, 7, 6, 4, 2, 1, 9, 10];
+export const symbolExtent = (part: IC) => isDisplay(part.chip) ? 160 : packagePins(part).length * 10;
 export function pinOffset(part: IC, number: number, turn = 0) {
   const total = packagePins(part).length;
   const left = number <= total / 2;
   let x = left ? -100 : 100;
   let y = ((left ? number - 1 : total - number) - (total / 2 - 1) / 2) * 40;
+  if (isDisplay(part.chip)) {
+    const row = displayLeft.indexOf(number);
+    x = row < 0 ? 100 : -100;
+    y = row < 0 ? (number === 8 ? -20 : 20) : row * 40 - 140;
+  }
   for (let i = 0; i < turn; i++) [x, y] = [-y, x];
   return { x, y };
 }

@@ -1,0 +1,21 @@
+import type { Html } from "effect/ui/html";
+import type { IC } from "./packages.js";
+
+const chips = [
+  ["BCD10", "Decade counter"],
+  ["BCD-CC", "Decoder · common cathode"], ["BCD-CA", "Decoder · common anode"],
+  ["SEG7-CC", "7-segment · common cathode"], ["SEG7-CA", "7-segment · common anode"],
+] as const;
+
+export function chipTools<M>(h: Html.H<M>, chosen: IC["chip"] | null, place: (chip: IC["chip"]) => M, enabled = true) {
+  const active = chips.find(([chip]) => chosen === chip);
+  const select = h.select.attr("aria-label", "More chips").class("more-chips" + (active ? " placing" : ""))
+    .value(active?.[0] ?? "").on("input", ({ value }) => {
+      const entry = chips.find(([chip]) => value === chip);
+      if (entry) return place(entry[0]);
+    });
+  return (enabled ? select : select.attr("disabled", "")).children(
+    h.option.attrs({ value: "", disabled: "" }).children("More ICs"),
+    ...chips.map(([chip, name]) => h.option.attr("value", chip).children(chip + " · " + name)),
+  );
+}

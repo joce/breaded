@@ -1,9 +1,16 @@
 export type Level = "0" | "1" | "X" | "Z";
+/** A package shares one cell across its output pins. Return the complete
+ * next state, including any edge history. The first sample has no history. */
+export type Cell = {
+  sample: (previous: readonly Level[] | undefined, inputs: readonly Level[]) => readonly Level[];
+};
 export type Gate = {
   pin: string;
   net: string;
   inputs: readonly string[];
-  evaluate: (inputs: readonly Level[]) => Level;
+  cell?: Cell;
+  // A combinational gate reads its inputs. A cell output reads the sampled state.
+  evaluate: (values: readonly Level[]) => Level;
   rise: number;
   fall: number;
 };
@@ -30,12 +37,20 @@ function checkLevel(pin: string, value: Level) {
 function prepare(gates: readonly Gate[], drives: readonly Drive[]) {
   const pins = new Map<string, Driver>();
   const nets = new Set<string>();
-  for (const { pin, net, inputs, rise, fall, evaluate } of gates) {
+  const cells = new Map<Cell, { inputs: readonly string[]; state?: readonly Level[] }>();
+  for (const { pin, net, inputs, rise, fall, evaluate, cell } of gates) {
     if (pins.has(pin)) throw new Error(`Duplicate gate output pin ${pin}.`);
     if (![rise, fall].every(n => Number.isSafeInteger(n) && n > 0)) {
       throw new Error(`Gate ${pin} needs positive whole nanosecond delays.`);
     }
     if (!Array.isArray(inputs) || typeof evaluate !== "function") throw new Error(`Invalid gate ${pin}.`);
+    if (cell) {
+      const prior = cells.get(cell);
+      if (!prior) cells.set(cell, { inputs });
+      else if (prior.inputs.length !== inputs.length || prior.inputs.some((v, i) => v !== inputs[i])) {
+        throw new Error(`Outputs sharing state must sample the same inputs at ${pin}.`);
+      }
+    }
     pins.set(pin, { pin, net, value: "X", weak: false });
     nets.add(net);
     for (const input of inputs) nets.add(input);
@@ -60,7 +75,7 @@ function prepare(gates: readonly Gate[], drives: readonly Drive[]) {
   const nodes = new Map([...nets].sort().map(net => [net, [] as Driver[]]));
   const drivers = [...pins.values()].sort(byPin);
   for (const driver of drivers) nodes.get(driver.net)!.push(driver);
-  return { pins, nodes, drivers };
+  return { pins, nodes, drivers, cells };
 }
 
 function resolve(nodes: Map<string, Driver[]>, time: number, contention: Map<string, string>, warnings: LogicWarning[]) {
@@ -89,7 +104,7 @@ function resolve(nodes: Map<string, Driver[]>, time: number, contention: Map<str
 function oddLoops(gates: readonly Gate[], levels: Frame["levels"], unknown: Map<string, string>) {
   const links = new Map<string, { input: string; invert: boolean; pin: string }>();
   for (const gate of gates) {
-    if (unknown.get(gate.net) !== gate.pin) continue;
+    if (gate.cell || unknown.get(gate.net) !== gate.pin) continue;
     const input = gate.inputs.find(net => levels[net] === "X");
     if (!input || gate.inputs.some(net => net !== input && levels[net] === "X")) continue;
     const test = (bit: Level) => gate.evaluate(gate.inputs.map(net => net === input ? bit : levels[net]!));
@@ -142,7 +157,7 @@ export function simulateLogic(gates: readonly Gate[], drives: readonly Drive[], 
   if (!Number.isSafeInteger(until) || until < 0) throw new Error("End time must be a nonnegative whole number of ns.");
   gates = [...gates].sort(byPin);
   drives = [...drives].sort((a, b) => a.time - b.time || byPin(a, b));
-  const { pins, nodes, drivers } = prepare(gates, drives);
+  const { pins, nodes, drivers, cells } = prepare(gates, drives);
   const frames: Frame[] = [];
   const warnings: LogicWarning[] = [];
   const contention = new Map<string, string>();
@@ -196,11 +211,17 @@ export function simulateLogic(gates: readonly Gate[], drives: readonly Drive[], 
       frames.push({ time, levels, drivers: Object.fromEntries(drivers.map(d => [d.pin, d.value])) });
     }
 
+    // Sample each package exactly once from the same resolved nets. The
+    // state lives in this run so reusing a circuit cannot resume a trace.
+    for (const [cell, memory] of cells) {
+      memory.state = cell.sample(memory.state, memory.inputs.map(net => levels[net]!));
+    }
+
     // Inertial delay: one pending transition per output, never postponed
     // by unrelated activity. A pulse exactly as wide as the delay passes.
     for (const gate of gates) {
       const { pin, rise, fall } = gate;
-      const value = gate.evaluate(gate.inputs.map(net => levels[net]!));
+      const value = gate.evaluate(gate.cell ? cells.get(gate.cell)!.state! : gate.inputs.map(net => levels[net]!));
       checkLevel(pin, value);
       if (value === pins.get(pin)!.value) pending.delete(pin);
       else if (pending.get(pin)?.value !== value) {
@@ -218,10 +239,11 @@ export function simulateLogic(gates: readonly Gate[], drives: readonly Drive[], 
     // Between external changes a repeated state, including remaining
     // delays, proves that the same sequence of transitions will recur.
     if (pending.size && !oscillator) {
-      const state = gates.map(({ pin }) => {
+      const outputs = gates.map(({ pin }) => {
         const event = pending.get(pin);
         return pins.get(pin)!.value + (event ? event.value + (event.time - time) : "");
       }).join(",");
+      const state = cells.size ? outputs + "|" + [...cells.values()].map(c => c.state!.join("")).join(",") : outputs;
       const start = seen.get(state);
       if (start === undefined) seen.set(state, { frame: frames.length - 1, time });
       else {

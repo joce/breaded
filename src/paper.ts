@@ -81,7 +81,8 @@ export function paper(h: H, m: Sketch) {
             transform: translate(at), tabindex: "0", role: "button", "aria-label": "Select " + part.id,
           }).on("pointerdown", onPress(part.id), capture)
             .on("keydown", ({ key }) => key === "Enter" || key === " " ? Action.Select({ id: part.id }) : undefined)
-            .children(symbolGlyph(h, part, turn, (report.measurements?.amps[part.id] ?? 0) > 1e-9, m.selected === part.id))),
+            .children(symbolGlyph(h, part, turn, (report.measurements?.amps[part.id] ?? 0) > 1e-9,
+              m.selected === part.id, report.logic?.displays?.[part.id]?.lit))),
         ...d.symbols.flatMap(symbol => sides(symbol.part).map(side => {
           const id = symbol.part.id + "." + side;
           return pin(h, m, id, terminal(symbol, side), !!names[id], active(id));

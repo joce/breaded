@@ -38,7 +38,7 @@ function socket(h: H, m: Workbench, address: string, onNet: boolean, occupied: b
     );
 }
 
-function component(h: H, m: Workbench, bench: Bench, item: Mounted, lit: boolean, linked: (address: string) => boolean) {
+function component(h: H, m: Workbench, bench: Bench, item: Mounted, report: Analysis["report"], linked: (address: string) => boolean) {
   const { part } = item;
   const selected = part.id === m.selected;
   const a = holePosition(bench, item.a), b = holePosition(bench, item.b);
@@ -54,19 +54,28 @@ function component(h: H, m: Workbench, bench: Bench, item: Mounted, lit: boolean
     const second = holePosition(bench, contacts[1]!);
     const angle = Math.atan2(second.y - a.y, second.x - a.x) * 180 / Math.PI;
     return group.children(dipBody(h, part, angle, selected,
-      i => linked(contacts[i]!), i => hover(m, contacts[i] ?? "")));
+      i => linked(contacts[i]!), i => hover(m, contacts[i] ?? ""), report.logic?.displays?.[part.id]?.lit));
   }
+  const lit = (report.measurements?.amps[part.id] ?? 0) > 1e-9;
   const length = Math.hypot(x, y), angle = Math.atan2(y, x) * 180 / Math.PI;
   const label = part.id + (part.kind === "resistor" ? " " + part.ohms + "Ω" :
     part.kind === "capacitor" ? " " + microfarads(part.farads) + "µF" :
     (part.kind === "diode" || part.kind === "npn") && part.damaged ? " damaged" :
     part.kind === "source" ? " " + part.volts + "V" : "");
   const vertical = Math.abs(y) > Math.abs(x);
+  // Consecutive vertical resistors leave no space beside their bodies.
+  // Keep the value in the inspector and identify each one at its lead.
+  const bank = part.kind === "resistor" && x === 0 && bench.parts.some(other => {
+    if (other === item || other.part.kind !== "resistor") return false;
+    const start = holePosition(bench, other.a);
+    return Math.abs(start.x - a.x) === 20 && start.y === a.y;
+  });
   const labelAt = { x: vertical ? Math.min(label.length * 4 + 17, 54) : 0,
     y: vertical ? 4 : part.kind === "npn" && x > 0 ? 17 : -17 };
   return group.children(
     h.g.attr("transform", "rotate(" + angle + ")").children(componentBody(h, part, length, angle, lit, selected)),
-    h.svgText.class("part-tag").attr("transform", translate(labelAt)).children(label),
+    h.svgText.class("part-tag").attr("transform", translate(bank ? { x: 0, y: -length / 2 - 3 } : labelAt))
+      .children(bank ? part.id : label),
   );
 }
 
@@ -120,7 +129,7 @@ export function workSurface(h: H, m: Workbench) {
         )),
         h.g.attr("pointer-events", m.tool === "select" && !m.meter.picking ? "auto" : "none").children(
           ...b.jumpers.map(w => jumper(h, b, w, linked(w.from))),
-          ...b.parts.map(p => component(h, m, b, p, (report.measurements?.amps[p.part.id] ?? 0) > 1e-9, linked)),
+          ...b.parts.map(p => component(h, m, b, p, report, linked)),
           ...(selected ? route(b, selected).slice(1, -1).map((p, index) =>
             h.rect.class("bend").attrs({
               transform: translate(p), x: "-6", y: "-6", width: "12", height: "12", rx: "2",

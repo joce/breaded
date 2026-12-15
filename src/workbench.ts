@@ -27,6 +27,7 @@ export const Act = UiSchema.TaggedEnum({
   Meter: { meter: Meter }, Locate: { id: Schema.String },
   AddBoard: {}, Tool: { tool: Tool }, Pick: { id: Schema.String }, Hole: { address: Schema.String },
   PlaceChip: { chip: ChipChoice },
+  Load: { bench: Bench },
   Drag: { id: Schema.String, at: Point, index: Schema.Int }, Motion: { point: Point, hover: Schema.String },
   Up: { point: Point }, Clear: {}, Cancel: {}, Rotate: {}, Flip: {}, Split: {}, Delete: {},
   Color: { color: Color }, ResetRoute: {}, Bend: {}, Toggle: {}, Value: { value: Schema.Finite },
@@ -167,6 +168,7 @@ function step(m: Workbench, act: Act): Workbench {
     case "Cancel": return m.replacing ? { ...m, replacing: false }
       : m.tool === "pan" ? { ...m, tool: m.resume, drag: null } : reset(m);
     case "Clear": return change({ ...m, meter: idleMeter() }, emptyBench(), "");
+    case "Load": return change({ ...m, meter: idleMeter() }, act.bench, "");
     case "Undo": return m.first || !past.length ? reset(m) : {
       ...reset(m), bench: past.at(-1)!, past: past.slice(0, -1), future: [b, ...future],
     };
