@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { inspect } from "../dist/circuit.js";
 import { compileDrawing, nets } from "../dist/drawing.js";
 import { Action as A, grid, start, updateSketch } from "../dist/sketch.js";
+import { scaled } from "../dist/multimeter.js";
 
 const point = (x, y) => ({ x, y });
 const press = (x, y, target = "", index = 0) => A.Down({ point: point(x, y), target, index });
@@ -46,6 +48,49 @@ test("the drawing workflow and headless inspection agree on First light", () => 
   assert.equal(read(cut).measurements, null);
   assert.equal(run(cut, A.Undo(), A.Undo()).drawing, m.drawing);
   assert.equal(run(cut, A.Undo(), A.Redo()).drawing, cut.drawing);
+});
+
+test("fitting an LED loop uses the space below the wrapped toolbar", () => {
+  const fit = run(loop(), A.Fit({ top: 195, size: { x: 964, y: 460 } }));
+  assert.ok(fit.offset.y + 180 * fit.zoom > 195);
+  assert.ok(fit.offset.y + 560 * fit.zoom < 655);
+});
+
+test("wire readings fall back to amps when scaling would overflow", () => {
+  assert.equal(scaled(1e307, "A"), "1.00e+307 A");
+  assert.equal(scaled(0.0025, "A"), "2.50 mA");
+});
+
+test("display layers preserve selection, undo history and unfinished wires", () => {
+  const m = loop();
+  const voltage = A.Overlay({ layer: "voltage" }), current = A.Overlay({ layer: "current" });
+  const on = run(m, voltage, current);
+  assert.deepEqual(on, { ...m, voltage: true, current: true });
+  assert.equal(on.drawing, m.drawing);
+  const pending = run(on, pin("V1.a"), press(100, 340));
+  assert.deepEqual(run(pending, voltage), { ...pending, voltage: false });
+  assert.equal(run(on, A.Undo()).drawing, run(m, A.Undo()).drawing);
+  assert.deepEqual(run(on, voltage, current), m);
+});
+
+test("wire CLI accepts saved schematics and flags a broken loop", () => {
+  function check(file) {
+    const cli = spawnSync(process.execPath, ["dist/cli.js", "--wires", "-"], {
+      input: JSON.stringify(file), encoding: "utf8",
+    });
+    assert.equal(cli.status, 0, cli.stderr);
+    return JSON.parse(cli.stdout);
+  }
+  const parallel = check(JSON.parse(readFileSync("examples/parallel.breaded.json", "utf8")));
+  assert.equal(parallel.reference, "V1.b");
+  assert.deepEqual(parallel.diagnostics, []);
+  assert.deepEqual(parallel.wires.map(w => w.amps), [0.0075, 0.005, 0.005, -0.0025, 0.0025, 0.0075]);
+  const led = JSON.parse(readFileSync("examples/led.breaded.json", "utf8"));
+  assert.ok(check(led).wires.every(w => Math.abs(w.amps - 3 / 330) < 1e-10));
+  led.data.wires.pop();
+  const broken = check(led);
+  assert.ok(broken.diagnostics.length);
+  assert.ok(broken.wires.every(w => w.amps === null && w.reason === "unavailable"));
 });
 
 test("gestures preserve connections and combine into a single undo step", () => {

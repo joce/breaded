@@ -34,8 +34,8 @@ const SaveDrawing = Command.make("SaveDrawing", {
 
 const Measure = Command.make("MeasurePaper", { args: { delta: Action.cases.View.fields.delta } }, ({ delta }) =>
   Effect.sync(() => {
-    const size = paperSize();
-    return delta === 0 ? Action.Fit({ size }) : Action.Zoom({ delta, center: { x: size.x / 2, y: 120 + size.y / 2 } });
+    const { size, top } = paperSize();
+    return delta === 0 ? Action.Fit({ size, top }) : Action.Zoom({ delta, center: { x: size.x / 2, y: top + size.y / 2 } });
   }),
 );
 
@@ -43,7 +43,13 @@ export function paperSize() {
   const area = document.getElementById("paper");
   const width = area?.clientWidth || window.innerWidth - (window.innerWidth > 780 ? 316 : 0);
   const height = area?.clientHeight || window.innerHeight * (window.innerWidth > 780 ? 1 : 0.69);
-  return { x: Math.max(120, width), y: Math.max(120, height - 200) };
+  // Keep both editors clear of the palette, even when it wraps onto a second row.
+  const top = document.querySelector(".editor .toolstrip")?.getBoundingClientRect().bottom;
+  const bottom = document.querySelector(".editor .paper-footer")?.getBoundingClientRect().top;
+  const x = Math.max(120, width);
+  return top && bottom && bottom > top
+    ? { top, size: { x, y: Math.max(120, bottom - top) } }
+    : { top: 120, size: { x, y: Math.max(120, height - 200) } };
 }
 
 function keyboard(e: Html.KeyPayload) {
@@ -118,7 +124,7 @@ export const Editor = Html.component({ name: "Schematic", props: Sketch, model: 
     return action._tag === "Load" ? save.run(Measure.make({ delta: 0 })) : save;
   },
   view: (h, m) => {
-    const { canvas, circuit, report, names } = paper(h, m);
+    const { canvas, circuit, report, names, readings } = paper(h, m);
     const empty = !m.drawing.symbols.length && !m.drawing.junctions.length;
     return h.div.class("editor").children(
       canvas,
@@ -159,7 +165,7 @@ export const Editor = Html.component({ name: "Schematic", props: Sketch, model: 
           ),
         ),
       ),
-      inspector(h, m, circuit, report, names),
+      inspector(h, m, circuit, report, names, readings),
     );
   },
 });

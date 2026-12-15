@@ -11,6 +11,7 @@ const Pending = Schema.Struct({ from: Schema.String, bends: Schema.Array(Point) 
 
 export const Sketch = Schema.Struct({
   meter: Meter,
+  voltage: Schema.Boolean, current: Schema.Boolean,
   drawing: Drawing,
   copy: Schema.Boolean,
   stored: Schema.NullOr(Schema.String), conflict: Schema.Boolean, recovery: Schema.Boolean,
@@ -30,6 +31,7 @@ export const Sketch = Schema.Struct({
 });
 export type Sketch = typeof Sketch.Type;
 export const Action = UiSchema.TaggedEnum({
+  Overlay: { layer: Schema.Literals(["voltage", "current"]) },
   Meter: { meter: Meter }, Locate: { id: Schema.String },
   Tool: { tool: Tool },
   PlaceChip: { chip: ChipChoice },
@@ -45,7 +47,7 @@ export const Action = UiSchema.TaggedEnum({
   Pan: { delta: Point },
   Zoom: { delta: Schema.Finite, center: Point },
   Nudge: { delta: Point },
-  Fit: { size: Point },
+  Fit: { size: Point, top: Schema.Finite },
   View: { delta: Schema.Number },
   Saved: { result: Schema.Literals(["saved", "conflict", "blocked"]), text: Schema.String },
   Load: { drawing: Drawing },
@@ -58,7 +60,7 @@ export function start(drawing = blank()): Sketch {
   return {
     drawing, copy: false, stored: null, conflict: false, past: [], future: [], selected: "", tool: "select", drag: null, pending: null,
     cursor: { x: 400, y: 340 }, zoom: 1, offset: { x: 0, y: 0 }, notice: "", saved: true,
-    filing: false, requires: [], recovery: false, meter: idleMeter(), custom: null,
+    filing: false, requires: [], recovery: false, meter: idleMeter(), custom: null, voltage: false, current: false,
   };
 }
 
@@ -229,6 +231,7 @@ function change(m: Sketch, msg: Action): Sketch {
   const idle = { ...m, drag: null, pending: null, tool: "select" as const, custom: null, meter: { ...m.meter, picking: "" as const } };
   switch (msg._tag) {
     case "Meter": return { ...idle, meter: msg.meter };
+    case "Overlay": return { ...m, [msg.layer]: !m[msg.layer] };
     case "Files": return { ...m, filing: msg.open };
     case "SignalLimit": return { ...m, notice: "Reduce the amplitude or offset to keep both peaks within ±1000 V." };
     case "Imported": return {
@@ -302,7 +305,7 @@ function change(m: Sketch, msg: Action): Sketch {
       const xs = points.map(p => p.x), ys = points.map(p => p.y);
       const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
       const zoom = Math.min(1.5, msg.size.x / (r - l + 200), msg.size.y / (b - t + 200));
-      return { ...m, zoom, offset: { x: (msg.size.x - (l + r) * zoom) / 2, y: 120 + (msg.size.y - (t + b) * zoom) / 2 } };
+      return { ...m, zoom, offset: { x: (msg.size.x - (l + r) * zoom) / 2, y: msg.top + (msg.size.y - (t + b) * zoom) / 2 } };
     }
   }
 }
