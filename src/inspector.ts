@@ -4,6 +4,7 @@ import { format, instruments, troubleshooting } from "./multimeter.js";
 import { Action, type Sketch } from "./sketch.js";
 import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
+import { Sweep, canSweep } from "./ac-panel.js";
 import { Analyzer, pinout } from "./logic-panel.js";
 import { MemoryPanel } from "./memory-panel.js";
 import { guide, letters } from "./letters.js";
@@ -11,6 +12,8 @@ import { isMemory, memoryImage } from "./memory.js";
 import { commonAnode, isDisplay, isDecoder, isPair, partNumber } from "./packages.js";
 import { readDrawing } from "./portable.js";
 import rc from "../examples/rc.breaded.json?raw";
+import filter from "../examples/ac-rc.breaded.json?raw";
+import resonance from "../examples/ac-rlc.breaded.json?raw";
 import led from "../examples/led.breaded.json?raw";
 import divider from "../examples/divider.breaded.json?raw";
 import rectifier from "../examples/rectifier.breaded.json?raw";
@@ -23,16 +26,18 @@ import count from "../examples/count.breaded.json?raw";
 
 const examples = [
   ["Charging capacitor", rc], ["Diode rectifier", rectifier], ["Transistor switch", transistor],
+  ["RC low-pass filter", filter], ["RLC resonance", resonance],
   ["Transistor amplifier", amplifier], ["74LS00 NAND indicator", nand], ["Compare two XOR chips", xor],
   ["LED loop", led], ["Voltage divider", divider], ["555 clock & single step", timer],
   ["Count to nine", count],
 ] as const;
 
 type H = Html.H<Action>;
-const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Switch", capacitor: "Capacitor",
+const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Switch", capacitor: "Capacitor", inductor: "Inductor",
   diode: "Diode", npn: "NPN transistor", ic: "74LS00" };
 
-export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
+export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle: M, set: (value: number) => M,
+  configure: (p: Device) => M, signalLimit: M) {
   if (part.kind === "ic" && isMemory(part.chip)) return MemoryPanel(h, {
     props: { id: part.id, kind: part.chip, image: memoryImage(part.chip, part.image), circuit },
     onEmit: event => configure({ ...part, image: event.image }),
@@ -127,6 +132,17 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
         .children(part.damaged ? "Repair" : "Simulate damage"),
     );
   }
+  if (part.kind === "inductor") {
+    return h.form.class("signal").key(JSON.stringify(part)).on("submit", ({ fields }) => {
+      const mh = Number(fields.mh);
+      // 0.000001 / 1000 rounds just below 1 nH.
+      if (mh >= 1e-6 && mh <= 100000) return configure({ ...part, henries: Math.max(1e-9, mh / 1000) });
+    }).children(
+      field("mh", "Inductance (mH)", Number((part.henries * 1000).toPrecision(15)), { min: "0.000001", max: "100000" }),
+      h.p.children("A coil resists changes in current. In steady DC this ideal coil acts like a wire."),
+      h.button.class("primary").attr("type", "submit").children("Apply"),
+    );
+  }
   if (part.kind === "capacitor") {
     return h.form.class("signal").key(JSON.stringify(part)).on("submit", ({ fields }) => {
       const farads = Number(fields.capacitance) / 1e6, initial = Number(fields.initial);
@@ -169,7 +185,34 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
   }
   if (part.kind !== "source") return setting;
   const pulse = part.pulse;
+  if (part.generator) {
+    const { wave, amplitude, hz } = part.generator;
+    return h.form.class("signal").key(JSON.stringify(part)).on("submit", ({ fields }) => {
+      const { shape } = fields;
+      if (Math.abs(Number(fields.offset)) + Number(fields.amplitude) > 1000) return signalLimit;
+      if (shape === "sine" || shape === "triangle" || shape === "square") {
+        return configure({ ...part, volts: Number(fields.offset),
+          generator: { wave: shape, hz: Number(fields.hz), amplitude: Number(fields.amplitude) } });
+      }
+    }).children(
+      h.label.children("Waveform", h.select.attr("name", "shape").children(
+        ...["sine", "triangle", "square"].map(w => {
+          const option = h.option.attr("value", w);
+          return (w === wave ? option.attr("selected", "") : option).children(w[0]!.toUpperCase() + w.slice(1));
+        }))),
+      field("hz", "Frequency (Hz)", hz, { min: "0.1", max: "1000000" }),
+      field("amplitude", "Peak amplitude (V)", amplitude, { min: "1e-12", max: "1000" }),
+      field("offset", "DC offset (V)", part.volts, { min: "-1000", max: "1000" }),
+      h.p.children("The signal swings above and below the offset by the peak amplitude. Keep both peaks within ±1000 V."),
+      h.div.class("row").children(
+        h.button.class("primary").attr("type", "submit").children("Apply signal"),
+        h.button.attr("type", "button").on("click", configure({ kind: "source", volts: part.volts, id: part.id })).children("Use DC"),
+      ),
+    );
+  }
   if (!pulse) return h.div.children(setting,
+    h.button.class("wave").on("click", configure({ ...part, volts: 0,
+      generator: { wave: "sine", hz: 1000, amplitude: 1 } })).children("Use function generator"),
     h.button.class("wave").on("click", configure({ ...part, pulse: { low: 0, period: 1, duty: 0.5 } })).children("Use pulse train"));
   return h.form.class("signal").key(JSON.stringify(part)).on("submit", ({ fields }) => {
     const volts = Number(fields.high);
@@ -237,9 +280,10 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
     instruments(h, circuit, report, names, m.meter, m.selected, meter => Action.Meter({ meter })),
     circuit.parts.some(p => p.kind === "ic")
       ? Analyzer(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) })
-      : circuit.parts.some(p => p.kind === "capacitor" || p.kind === "diode" || p.kind === "npn")
+      : circuit.parts.some(p => p.kind === "capacitor" || p.kind === "inductor" || p.kind === "diode" || p.kind === "npn" || (p.kind === "source" && p.generator))
       ? Scope(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) })
       : null,
+    canSweep(circuit) ? Sweep(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) }) : null,
     h.details.class("examples").children(h.summary.children("Example circuits"),
       h.form.on("submit", ({ fields }) => {
         const item = examples[Number(fields.example)];
@@ -263,7 +307,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
         ...drawing.wires.map(({ id, from, to }) => option(id, "Wire · " + from + " to " + to)),
       ),
     part?.kind === "ic" ? guide(h, part, report.logic?.displays?.[part.id]?.lit ?? "") : null,
-    part ? settings(h, part, circuit, Action.Toggle(), value => Action.SetValue({ value }), part => Action.Configure({ part })) : null,
+    part ? settings(h, part, circuit, Action.Toggle(), value => Action.SetValue({ value }), part => Action.Configure({ part }), Action.SignalLimit()) : null,
     symbol?.origin && part?.kind !== "ic" ? h.div.class("origins").children(
       h.strong.children("Original holes"),
       h.p.children(selected + ".a → " + symbol.origin.a),

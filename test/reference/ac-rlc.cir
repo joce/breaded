@@ -1,0 +1,13 @@
+Series RLC band-pass filter, voltage across R1
+V1 in 0 DC 0.75 AC 2
+L1 in mid 10m
+C1 mid out 1u
+R1 out 0 20
+.control
+set wr_singlescale
+set numdgt=15
+ac dec 20 10 100000
+wrdata ac.dat v(in) v(out)
+quit
+.endc
+.end

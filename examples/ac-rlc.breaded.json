@@ -1,0 +1,20 @@
+{
+  "kind": "schematic",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "symbols": [
+      {"part": {"id": "V1", "kind": "source", "volts": 0, "generator": {"wave": "sine", "hz": 1000, "amplitude": 1}}, "at": {"x": 120, "y": 320}, "turn": 1},
+      {"part": {"id": "L1", "kind": "inductor", "henries": 0.01}, "at": {"x": 260, "y": 200}, "turn": 0},
+      {"part": {"id": "C1", "kind": "capacitor", "farads": 0.000001, "initial": 0}, "at": {"x": 460, "y": 200}, "turn": 0},
+      {"part": {"id": "R1", "kind": "resistor", "ohms": 20}, "at": {"x": 620, "y": 320}, "turn": 1}
+    ],
+    "junctions": [],
+    "wires": [
+      {"id": "W1", "from": "V1.a", "to": "L1.a", "bends": [{"x": 120, "y": 200}]},
+      {"id": "W2", "from": "L1.b", "to": "C1.a", "bends": []},
+      {"id": "W3", "from": "C1.b", "to": "R1.a", "bends": [{"x": 620, "y": 200}]},
+      {"id": "W4", "from": "R1.b", "to": "V1.b", "bends": [{"x": 620, "y": 440},{"x": 120, "y": 440}]}
+    ]
+  }
+}

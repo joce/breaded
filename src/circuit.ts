@@ -15,6 +15,11 @@ const Positive = Schema.Finite.check(Schema.isGreaterThan(0));
 const Pulse = Schema.Struct({
   low: Schema.Finite, period: Positive, duty: Positive.check(Schema.isLessThan(1)),
 });
+const Generator = Schema.Struct({
+  wave: Schema.Literals(["sine", "triangle", "square"]),
+  hz: Schema.Finite.check(Schema.isBetween({ minimum: 0.1, maximum: 1e6 })),
+  amplitude: Positive,
+});
 
 const junction = { id: Id, saturation: Positive, limit: Positive, damaged: Schema.optionalKey(Schema.Boolean) };
 // Freeze the behavior with the placed part. A later library import must
@@ -48,7 +53,13 @@ export const Device = Schema.Union([
     })),
   Schema.Struct({ ...junction, kind: Schema.Literal("diode"), ideality: Positive }),
   Schema.Struct({ ...junction, kind: Schema.Literal("npn"), beta: Positive, reverseBeta: Positive }),
-  Schema.Struct({ id: Id, kind: Schema.Literal("source"), volts: Schema.Finite, pulse: Schema.optionalKey(Pulse) }),
+  Schema.Struct({ id: Id, kind: Schema.Literal("source"), volts: Schema.Finite, pulse: Schema.optionalKey(Pulse),
+    generator: Schema.optionalKey(Generator) }).check(Schema.makeFilter(({ pulse, generator, volts }) => {
+      if (pulse && generator) return "Choose a pulse or a function generator.";
+      if (generator && Math.abs(volts) + generator.amplitude > 1000) return "Keep the waveform within ±1000 V.";
+    })),
+  Schema.Struct({ id: Id, kind: Schema.Literal("inductor"),
+    henries: Schema.Finite.check(Schema.isBetween({ minimum: 1e-9, maximum: 100 })) }),
   Schema.Struct({ id: Id, kind: Schema.Literal("capacitor"), farads: Positive, initial: Schema.Finite }),
   Schema.Struct({ id: Id, kind: Schema.Literal("resistor"), ohms: Positive,
     deviation: Schema.optionalKey(Schema.Finite.check(Schema.isBetween({ minimum: -0.5, maximum: 0.5 }))) }),

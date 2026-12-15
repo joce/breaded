@@ -9,7 +9,7 @@ import { defaultDevice, unusedId } from "./sketch.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 import { Playback, Transport, elapsed, stepClock, stopped } from "./timepiece.js";
 
-const Tool = Schema.Literals(["select", "pan", "source", "switch", "resistor", "led", "capacitor", "diode", "npn", "ic", "jumper", "move", "from", "to"]);
+const Tool = Schema.Literals(["select", "pan", "source", "switch", "resistor", "led", "capacitor", "inductor", "diode", "npn", "ic", "jumper", "move", "from", "to"]);
 export type Tool = typeof Tool.Type;
 const Drag = Schema.Struct({ id: Schema.String, at: Point, end: Point, index: Schema.Int });
 export const Workbench = Schema.Struct({
@@ -38,7 +38,7 @@ export const Act = UiSchema.TaggedEnum({
   Drag: { id: Schema.String, at: Point, index: Schema.Int }, Motion: { point: Point, hover: Schema.String },
   Up: { point: Point }, Clear: {}, Cancel: {}, Rotate: {}, Flip: {}, Split: {}, Delete: {},
   Color: { color: Color }, ResetRoute: {}, Bend: {}, Toggle: {}, Value: { value: Schema.Finite },
-  Configure: { part: Device },
+  Configure: { part: Device }, SignalLimit: {},
   Undo: {}, Redo: {}, View: { delta: Schema.Finite },
   Resize: { delta: Schema.Finite, size: Point, top: Schema.optionalKey(Schema.Finite) },
   Saved: { result: Schema.Literals(["saved", "conflict", "blocked"]), text: Schema.String },
@@ -186,6 +186,7 @@ function step(m: Workbench, act: Act): Workbench {
       stored: act.result === "saved" ? act.text : m.stored,
     };
     case "Files": return { ...m, filing: act.open };
+    case "SignalLimit": return { ...m, notice: "Reduce the amplitude or offset to keep both peaks within ±1000 V." };
     case "PlaceChip": return { ...reset(m), tool: "ic", custom: act.chip, filing: false };
     case "Imported": return {
       ...initialBench(act.bench), stored: act.stored, requires: act.requires, hasCopy: m.hasCopy,

@@ -13,7 +13,8 @@ export function microfarads(farads: number) {
 
 function valueLabel(part: Exclude<Device, IC>, vertical: boolean) {
   switch (part.kind) {
-    case "source": return part.volts + " V";
+    case "source": return part.generator ? part.generator.hz + " Hz" : part.volts + " V";
+    case "inductor": return Number((part.henries * 1000).toPrecision(12)) + " mH";
     case "diode": return part.damaged ? "Open" : "Diode";
     case "npn": return part.damaged ? "Open" : "NPN";
     case "resistor": return part.ohms + " Ω";
@@ -39,10 +40,12 @@ function artwork<M>(h: Html.H<M>, part: Device, lit: boolean, turn: number) {
         line("M24 -1L13 -3L19 -11Z").attr("fill", ink),
       );
     case "source":
-      if (part.pulse) return h.g.children(
+      if (part.pulse || part.generator) return h.g.children(
         line("M-60 0H-19M19 0H60"),
         h.circle.attr("r", "19"),
-        line("M-12 6H-6V-6H6V6H12").attr("transform", "rotate(" + (-90 * turn) + ")"),
+        line(part.generator?.wave === "sine" ? "M-12 0C-6 -20 6 20 12 0"
+          : part.generator?.wave === "triangle" ? "M-12 0L-6 -7L6 7L12 0" : "M-12 6H-6V-6H6V6H12")
+          .attr("transform", "rotate(" + (-90 * turn) + ")"),
         line("M-33 -11H-25M-29 -15V-7"),
         line("M-4 0H4").attr("transform", "translate(29 -11) rotate(" + (-90 * turn) + ")"),
       );
@@ -55,6 +58,8 @@ function artwork<M>(h: Html.H<M>, part: Device, lit: boolean, turn: number) {
       );
     case "resistor":
       return line("M-60 0H-30L-25 -12 -15 12 -5 -12 5 12 15 -12 25 12 30 0H60");
+    case "inductor":
+      return line("M-60 0H-32" + "a8 11 0 0 1 16 0".repeat(4) + "H60");
     case "capacitor":
       return line("M-60 0H-5M5 0H60M-5 -17V17M5 -17V17");
     case "switch":
@@ -146,6 +151,7 @@ const icons = {
   junction: "M3 12H29M16 3V21",
   resistor: "M2 12H7L8.5 7L11.5 17L14.5 7L17.5 17L20.5 7L23.5 17L25 12H30",
   capacitor: "M2 12H13M19 12H30M13 4V20M19 4V20",
+  inductor: "M2 13H4" + "a3 5 0 0 1 6 0".repeat(4) + "H30",
   diode: "M2 12H10M22 12H30M10 5L22 12L10 19ZM22 5V19",
   npn: "M23 2V5L14 10M14 5V19M3 12H14M14 14L23 19V22M18 19H23L21 15",
   source: "M2 12H13M19 12H30M13 4V20M19 8V16M4 6H9M6.5 3.5V8.5M23 6H28",
