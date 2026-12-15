@@ -77,8 +77,9 @@ export function advanceClock(circuit: Circuit, ticks: number, set?: string) {
   const { net, power, ground, drivers, base, stages } = clockChain(circuit);
   const warnings: string[] = [];
   const counts: Record<string, number> = {};
+  const carries: Record<string, boolean> = {};
   let edges = ticks, driver = base;
-  for (const [i, { id, chip, preset }] of stages.entries()) {
+  for (const [i, { id, chip, preset, carry }] of stages.entries()) {
     const pin = (n: number) => net(id + "." + n);
     if (pin(14) !== power || pin(7) !== ground) {
       throw new Error(`Connect ${id}.14 (VCC) to the steady 5 V supply and ${id}.7 (GND) to ground.`);
@@ -104,9 +105,12 @@ export function advanceClock(circuit: Circuit, ticks: number, set?: string) {
     const initial = reset ? 0 : values?.[i] ?? preset ?? 0;
     const next = advancePair(chip === "COUNT24" ? 24 : 60, initial, enabled && !reset ? edges : 0);
     counts[id] = next.count;
+    // The pulse lasts one input cycle. An hour carry can stay high for
+    // 3,600 seconds, including across a pause, export or schematic copy.
+    carries[id] = !reset && (edges ? enabled && next.count === 0 : !values && !!carry);
     edges = next.carries;
     driver = id + ".4";
   }
   const time = stages.toReversed().map(p => String(counts[p.id]).padStart(2, "0")).join(":");
-  return { time, counts, warnings };
+  return { time, counts, carries, warnings };
 }

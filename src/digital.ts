@@ -23,7 +23,7 @@ function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
   const pin = (n: number) => part.id + "." + n;
   if (part.chip === "NE555" || isDisplay(part.chip)) return [];
   if (part.chip === "BCD10") return counterGates(part.id, net);
-  if (isPair(part.chip)) return pairGates(part.id, net, part.chip === "COUNT60" ? 60 : 24, part.preset ?? 0);
+  if (isPair(part.chip)) return pairGates(part.id, net, part.chip === "COUNT60" ? 60 : 24, part.preset ?? 0, part.carry);
   if (isDecoder(part.chip)) return decoderGates(part.id, net, part.chip === "BCD-CA");
   if (part.chip !== "74LS00") {
     const behavior = compileChip(part.chip);

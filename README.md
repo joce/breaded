@@ -29,6 +29,10 @@ Load [Count to nine](docs/count.md) from **Example boards** or **Example
 circuits**. Send pulses through a counter and decoder, then follow the
 individual wires to a seven-segment display.
 
+Try the [24-hour clock](docs/clock.md) in **Wire board**. Step from
+23:59:59 to midnight, watch the carry move between boards and find
+out what happens when a minute goes missing.
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run

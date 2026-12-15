@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { compileBench, type Bench } from "./bench.js";
+import { compileBench, holePosition, type Bench } from "./bench.js";
+import type { Report } from "./circuit.js";
 import { advanceClock } from "./clock.js";
 
 export const Speed = Schema.Literals([1, 60, 3600]);
@@ -11,6 +12,20 @@ export type Playback = typeof Playback.Type;
 export const stopped = (rate: Playback["rate"] = 1): Playback =>
   ({ rate, last: null, fraction: 0, checkpoint: false });
 
+// Use the physical row, so replacing a display in the same holes cannot
+// move that digit to the end of the enlarged face.
+export function clockFace(bench: Bench, report: Report) {
+  const readings = new Map(Object.entries(report.logic?.displays ?? {}));
+  const displays = bench.parts.flatMap(({ part, a, b }) => {
+    const display = readings.get(part.id);
+    if (!display) return [];
+    const left = holePosition(bench, a), right = holePosition(bench, b);
+    return [{ ...display, x: left.x + right.x, y: left.y + right.y }];
+  }).sort((a, b) => a.x - b.x || a.y - b.y);
+  const face = displays.map((d, i) => (i && i % 2 === 0 ? ":" : "") + (d.digit ?? "–")).join("");
+  return { displays, face };
+}
+
 // The snapshot lives in the mounted ICs, so board files, schematic copies,
 // the analyzer and the CLI all start from the same register values.
 export function stepClock(bench: Bench, ticks: number, set?: string) {
@@ -18,7 +33,7 @@ export function stepClock(bench: Bench, ticks: number, set?: string) {
   const parts = bench.parts.map(item => {
     const { part } = item;
     return part.kind === "ic" && Object.hasOwn(result.counts, part.id)
-      ? { ...item, part: { ...part, preset: result.counts[part.id]! } } : item;
+      ? { ...item, part: { ...part, preset: result.counts[part.id]!, carry: result.carries[part.id]! } } : item;
   });
   return { ...result, bench: { ...bench, parts } };
 }

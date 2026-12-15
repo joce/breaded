@@ -2,15 +2,15 @@ import type { Html } from "effect/ui/html";
 import type { Circuit, Report } from "./circuit.js";
 import { advanceClock, isClock } from "./clock.js";
 import { sevenSegment } from "./segment-art.js";
+import { clockFace } from "./timepiece.js";
 import { Act, type Workbench } from "./workbench.js";
 
-// Magnify the actual display modules in placement order, including blanks,
+// Magnify the actual display modules from left to right, including blanks,
 // partial digits and swapped connections. Never paint the counter values here.
 export function clockPanel(h: Html.H<Act>, m: Workbench, circuit: Circuit, report: Report) {
   if (!isClock(circuit)) return null;
   const running = m.play.last !== null;
-  const displays = Object.entries(report.logic?.displays ?? {});
-  const face = displays.map(([, d], i) => (i && i % 2 === 0 ? ":" : "") + (d.digit ?? "–")).join("");
+  const { displays, face } = clockFace(m.bench, report);
   const note = (message: string) => h.p.class("wiring-note").children(message);
   let snapshot;
   try { snapshot = advanceClock(circuit, 0); }
@@ -21,7 +21,7 @@ export function clockPanel(h: Html.H<Act>, m: Workbench, circuit: Circuit, repor
     h.div.class("clock-face").children(
       h.div.class("row").children(h.strong.children("24-hour clock"), h.span.children(running ? "Running" : "Paused")),
       displays.length ? h.div.class("clock-digits").attrs({ role: "img", "aria-label": "Displays " + face }).children(
-        ...displays.map(([, display]) => h.svg.attrs({ viewBox: "-32 -48 64 96", "aria-hidden": "true" })
+        ...displays.map(display => h.svg.attrs({ viewBox: "-32 -48 64 96", "aria-hidden": "true" })
           .children(sevenSegment(h, display.lit))),
       ) : null,
       h.div.class("row").children(h.span.children("1 Hz"), h.span.children("Counters " + snapshot.time)),
@@ -41,7 +41,7 @@ export function clockPanel(h: Html.H<Act>, m: Workbench, circuit: Circuit, repor
         h.button.attr("type", "submit").children("Set time"),
       ),
     h.details.children(h.summary.children("Trace a missed carry"),
-      h.p.children("Pause and set 12:34:59. Find SecondCarry in Inspect item and delete it. Step one second. Which pair failed to advance?"),
+      h.p.children("In the 24-hour clock example, pause and set 12:34:59. Find SecondCarry in Inspect item and delete it. Step one second. Which pair failed to advance?"),
       h.p.children("Undo the step and the deletion. Step again. Follow pin 4 on Seconds to pin 1 on Minutes.")),
   );
 }

@@ -166,7 +166,8 @@ function step(m: Workbench, act: Act): Workbench {
     case "ClockStep": case "ClockSet": {
       if (m.play.last !== null) return m;
       const { bench } = act._tag === "ClockStep" ? stepClock(b, 1) : stepClock(b, 0, act.value);
-      return { ...m, bench, play: stopped(m.play.rate), notice: "", past: [...past.slice(-49), b], future: [] };
+      return { ...m, bench, play: act._tag === "ClockStep" ? m.play : stopped(m.play.rate),
+        notice: "", past: [...past.slice(-49), b], future: [] };
     }
     case "Motion": return { ...m, hover: act.hover, drag: m.drag && { ...m.drag, end: act.point } };
     case "Saved": return {
@@ -264,7 +265,9 @@ function step(m: Workbench, act: Act): Workbench {
 export function updateBench(m: Workbench, act: Act): Workbench {
   try {
     const next = step(m, act);
-    if (act._tag !== "ClockAt" && next.bench !== m.bench) return { ...next, play: stopped(next.play.rate) };
+    if (act._tag !== "ClockAt" && act._tag !== "ClockStep" && next.bench !== m.bench) {
+      return { ...next, play: stopped(next.play.rate) };
+    }
     if (next.play.last !== null && (next.filing || next.replacing || !next.saved)) {
       return { ...next, play: { ...next.play, last: null } };
     }
