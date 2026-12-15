@@ -6,8 +6,9 @@ import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
 import { Analyzer, pinout } from "./logic-panel.js";
 import { MemoryPanel } from "./memory-panel.js";
+import { guide, letters } from "./letters.js";
 import { isMemory, memoryImage } from "./memory.js";
-import { isDisplay, isDecoder, isPair, partNumber } from "./packages.js";
+import { commonAnode, isDisplay, isDecoder, isPair, partNumber } from "./packages.js";
 import { readDrawing } from "./portable.js";
 import rc from "../examples/rc.breaded.json?raw";
 import led from "../examples/led.breaded.json?raw";
@@ -67,7 +68,7 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
     h.p.children(part.chip === "BCD-CA" ? "Low lights a common-anode segment." : "High lights a common-cathode segment."),
   );
   if (part.kind === "ic" && isDisplay(part.chip)) return h.div.class("chip-info").children(
-    h.strong.children(part.chip === "SEG7-CC" ? "Common cathode · connect pin 3 or 8 to ground" : "Common anode · connect pin 3 or 8 to 5 V"),
+    h.strong.children(commonAnode(part.chip) ? "Common anode · connect pin 3 or 8 to 5 V" : "Common cathode · connect pin 3 or 8 to ground"),
     h.p.children("Use one 330 Ω series resistor per segment, including the optional decimal point. Both COM pins are joined internally."),
     h.p.children("The pinout shows the signals before the resistors. Probe the pins for actual voltages."),
   );
@@ -232,6 +233,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
   const option = (id: string, name: string) => h.option.attr("value", id).children(id + " · " + name);
   const empty = !drawing.symbols.length && !drawing.junctions.length;
   return h.aside.class("inspector").children(
+    letters(h, report, id => drawing.symbols.find(s => s.part.id === id)!.at),
     instruments(h, circuit, report, names, m.meter, m.selected, meter => Action.Meter({ meter })),
     circuit.parts.some(p => p.kind === "ic")
       ? Analyzer(h, { props: { circuit }, onEmit: event => Action.Files({ open: event.open }) })
@@ -260,6 +262,7 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
         ...drawing.junctions.map(({ id }) => option(id, "Junction")),
         ...drawing.wires.map(({ id, from, to }) => option(id, "Wire · " + from + " to " + to)),
       ),
+    part?.kind === "ic" ? guide(h, part, report.logic?.displays?.[part.id]?.lit ?? "") : null,
     part ? settings(h, part, circuit, Action.Toggle(), value => Action.SetValue({ value }), part => Action.Configure({ part })) : null,
     symbol?.origin && part?.kind !== "ic" ? h.div.class("origins").children(
       h.strong.children("Original holes"),

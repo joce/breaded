@@ -1,7 +1,7 @@
 import type { Diagnostic } from "./circuit.js";
 import type { Part } from "./dc.js";
 import type { Gate, Level } from "./logic.js";
-import { isDecoder, isDisplay, packagePins, type IC } from "./packages.js";
+import { commonAnode, displaySize, isDecoder, isDisplay, packagePins, type DisplaySize, type IC } from "./packages.js";
 
 // a is the top bar. Continue clockwise through f, then g in the middle.
 const patterns = ["abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"];
@@ -28,6 +28,7 @@ export function decoderGates(id: string, net: (pin: string) => string, anode: bo
 
 type Contact = { pin: string; letter: string; drive?: string; on?: (level: Level, time: number) => boolean };
 export type Screen = {
+  size: DisplaySize;
   id: string; anode: boolean; common: string; enabled: boolean; contacts: Contact[]; hex: boolean;
 };
 export const segmentDrop = 2;
@@ -40,13 +41,15 @@ export function connectDisplays(
   chips: readonly IC[], net: (pin: string) => string, components: readonly Part[],
   ground: string | undefined, diagnostics: Diagnostic[],
 ): Screen[] {
-  const displays = chips.filter(p => isDisplay(p.chip));
+  const displays = chips.flatMap(p => isDisplay(p.chip) ? [{ ...p, size: displaySize(p.chip) }] : []);
   if (!displays.length) return [];
   const drivers = new Map<string, IC | Extract<Part, { kind: "source" }> | "ground">();
   if (ground) drivers.set(ground, "ground");
   const power = new Map<string, number>();
+  const conflicting = new Set<string>();
   for (const p of components) {
     if (p.kind !== "source") continue;
+    if (drivers.has(p.a)) conflicting.add(p.a);
     drivers.set(p.a, p);
     if (!p.pulse && p.volts >= 4.75 && p.volts <= 5.25) power.set(p.a, p.volts);
   }
@@ -58,9 +61,9 @@ export function connectDisplays(
   }
   return displays.map(part => {
     const { id } = part;
-    const anode = part.chip === "SEG7-CA";
+    const anode = commonAnode(part.chip);
     const common = net(id + ".3");
-    const enabled = anode ? power.has(common) : common === ground;
+    const enabled = !conflicting.has(common) && (anode ? power.has(common) : common === ground);
     if (!enabled) diagnostics.push({ code: "MissingPower", part: id, pin: id + ".3",
       message: `Connect ${id} common pin 3 or 8 to ${anode ? "5 V (common anode)" : "ground (common cathode)"}.` });
     const contacts: Contact[] = [];
@@ -89,6 +92,9 @@ export function connectDisplays(
         continue;
       }
       contact.drive = drive;
+      // The meter has already rejected parallel supplies. Choosing the
+      // voltage of the last one here would make light depend on file order.
+      if (conflicting.has(drive)) continue;
       const decoder = driver !== "ground" && driver.kind === "ic" && isDecoder(driver.chip) ? driver : undefined;
       if (decoder?.chip === "HEX-CC") hex = true;
       if (decoder && (decoder.chip === "BCD-CA") !== anode) {
@@ -120,7 +126,7 @@ export function connectDisplays(
       }
     }
     contacts.sort((a, b) => a.letter.localeCompare(b.letter));
-    return { id, anode, enabled, common, contacts, hex };
+    return { id, anode, enabled, common, contacts, hex, size: part.size };
   });
 }
 
@@ -136,7 +142,16 @@ export function illuminated(screen: Screen, levels: Record<string, Level>, pins:
       lit += letter;
     }
   }
-  const index = patterns.indexOf(lit.replace("p", ""));
-  const letter = screen.hex ? hexDigit(lit) : "?";
-  return { lit, digit: index < 0 ? null : index, ...(letter !== "?" && { hex: letter }) };
+  // A digit needs both halves of every split bar. Never infer a full
+  // stroke from a single powered half or discard a lit diagonal.
+  let bars = lit.replace("p", "");
+  const halves = screen.size === 16 ? ["gj", "ao", "dq"] : screen.size === 14 ? ["gj"] : [];
+  for (const pair of halves) {
+    if (bars.includes(pair[0]!) !== bars.includes(pair[1]!)) bars = "";
+    bars = bars.replace(pair[1]!, "");
+  }
+  const index = patterns.indexOf(bars);
+  const letter = screen.hex ? hexDigit(bars) : "?";
+  return { lit, digit: index < 0 ? null : index, ...(letter !== "?" && { hex: letter }),
+    ...(screen.size !== 7 && { size: screen.size }) };
 }

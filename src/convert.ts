@@ -1,6 +1,6 @@
-import { analyzeBench, baseHole, occupiedHoles, type Bench, type Mounted } from "./bench.js";
+import { analyzeBench, baseHole, holePosition, occupiedHoles, type Bench, type Mounted } from "./bench.js";
 import { sides, type Side } from "./circuit.js";
-import { symbolExtent } from "./packages.js";
+import { isDisplay, symbolExtent } from "./packages.js";
 import { terminal, type Drawing, type Node, type SymbolPart, type Wire } from "./drawing.js";
 
 type Contact = { item: Mounted; side: Side; pin: string; opposite: string };
@@ -27,10 +27,17 @@ function series(
   }
 }
 
-/** Make a detached drawing from the traced nets, independent of board geometry. */
+/** Make a detached drawing from the traced nets. Keep display reading order. */
 export function fromBoard(bench: Bench): Drawing {
   const { pins } = analyzeBench(bench);
-  const parts = bench.parts.toSorted((a, b) => a.part.id < b.part.id ? -1 : a.part.id > b.part.id ? 1 : 0);
+  const ordered = bench.parts.toSorted((a, b) => a.part.id < b.part.id ? -1 : a.part.id > b.part.id ? 1 : 0);
+  const display = (p: Mounted) => p.part.kind === "ic" && isDisplay(p.part.chip);
+  const screens = ordered.filter(display).map(item => {
+    const a = holePosition(bench, item.a), b = holePosition(bench, item.b);
+    return { item, x: a.x + b.x, y: a.y + b.y };
+  }).sort((a, b) => a.x - b.x || a.y - b.y);
+  let index = 0;
+  const parts = ordered.map(p => display(p) ? screens[index++]!.item : p);
   const groups = new Map<string, Contact[]>();
   for (const item of parts) {
     const id = item.part.id;

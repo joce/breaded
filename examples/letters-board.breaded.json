@@ -1,0 +1,37 @@
+{
+  "kind": "board",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "boards": [
+      {"id": "B1", "at": {"x": 0, "y": 0}, "turn": 0, "split": false}
+    ],
+    "parts": [
+      {"part": {"id": "V1", "kind": "source", "volts": 5}, "a": "B1.bottom+5", "b": "B1.bottom-8"},
+      {"part": {"id": "T", "kind": "ic", "chip": "SEG9-CC"}, "a": "B1.e2", "b": "B1.f7"},
+      {"part": {"id": "R", "kind": "ic", "chip": "SEG14-CC"}, "a": "B1.e10", "b": "B1.f18"},
+      {"part": {"id": "Y", "kind": "ic", "chip": "SEG16-CC"}, "a": "B1.e20", "b": "B1.f29"},
+      {"part": {"id": "Ta", "kind": "resistor", "ohms": 330}, "a": "B1.top+7", "b": "B1.g7"},
+      {"part": {"id": "Th", "kind": "resistor", "ohms": 330}, "a": "B1.top+3", "b": "B1.g3"},
+      {"part": {"id": "Ti", "kind": "resistor", "ohms": 330}, "a": "B1.top+2", "b": "B1.g2"},
+      {"part": {"id": "Ra", "kind": "resistor", "ohms": 330}, "a": "B1.bottom+16", "b": "B1.c16"},
+      {"part": {"id": "Rb", "kind": "resistor", "ohms": 330}, "a": "B1.bottom+15", "b": "B1.c15"},
+      {"part": {"id": "Re", "kind": "resistor", "ohms": 330}, "a": "B1.bottom+10", "b": "B1.c10"},
+      {"part": {"id": "Rf", "kind": "resistor", "ohms": 330}, "a": "B1.bottom+19", "b": "B1.c19"},
+      {"part": {"id": "Rg", "kind": "resistor", "ohms": 330}, "a": "B1.top+19", "b": "B1.j19"},
+      {"part": {"id": "Rj", "kind": "resistor", "ohms": 330}, "a": "B1.top+15", "b": "B1.g15"},
+      {"part": {"id": "Rn", "kind": "resistor", "ohms": 330}, "a": "B1.top+11", "b": "B1.g11"},
+      {"part": {"id": "Yi", "kind": "resistor", "ohms": 330}, "a": "B1.top+28", "b": "B1.g28"},
+      {"part": {"id": "Yk", "kind": "resistor", "ohms": 330}, "a": "B1.top+26", "b": "B1.g26"},
+      {"part": {"id": "Yl", "kind": "resistor", "ohms": 330}, "a": "B1.top+25", "b": "B1.g25"}
+    ],
+    "jumpers": [
+      {"id": "Power", "from": "B1.top+1", "to": "B1.bottom+1", "color": "red", "bends": [{"x": -342, "y": -180}, {"x": -342, "y": 160}]},
+      {"id": "TCommon", "from": "B1.a4", "to": "B1.bottom-4", "color": "blue", "bends": []},
+      {"id": "RCommon", "from": "B1.a17", "to": "B1.bottom-17", "color": "blue", "bends": []},
+      {"id": "YCommon", "from": "B1.a27", "to": "B1.bottom-27", "color": "blue", "bends": []},
+      {"id": "RUpperLeft", "from": "B1.d18", "to": "B1.d19", "color": "green", "bends": []},
+      {"id": "RMiddleLeft", "from": "B1.g18", "to": "B1.g19", "color": "green", "bends": []}
+    ]
+  }
+}

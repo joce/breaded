@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html";
 import type { Device } from "./circuit.js";
-import { isDisplay, packagePins, partNumber, pinOffset, symbolExtent, type IC } from "./packages.js";
-import { sevenSegment } from "./segment-art.js";
+import { displaySize, isDisplay, packagePins, partNumber, pinOffset, symbolExtent, type IC } from "./packages.js";
+import { segmentDisplay } from "./segment-art.js";
 
 const accent = "#12725b";
 const ink = "#243b38";
@@ -87,7 +87,7 @@ function chipGlyph<M>(h: Html.H<M>, part: IC, turn: number, selected: boolean, s
       stroke: selected ? accent : ink, fill: selected ? "#dbf3e9" : "#fcfdfb", "stroke-width": "2.5" }),
     label(0, -half - 18, title.length > 16 ? title.slice(0, 15) + "…" : title, 15, ink),
     display ? h.g.attr("transform", `rotate(${-turn * 90}) scale(${turn % 2 ? 0.7 : 1})`)
-      .children(sevenSegment(h, segments)) : null,
+      .children(segmentDisplay(h, displaySize(part.chip), segments)) : null,
     ...pins.map(({ number, name, role }) => {
       const { x, y } = pinOffset(part, number), dir = Math.sign(x);
       return h.g.children(

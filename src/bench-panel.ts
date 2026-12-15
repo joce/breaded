@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
-import { baseHole, occupiedHoles, type Color } from "./bench.js";
+import { baseHole, holePosition, occupiedHoles, type Color } from "./bench.js";
+import { guide, letters } from "./letters.js";
 import { Analyzer, pinout } from "./logic-panel.js";
 import { partNumber } from "./packages.js";
 import { sides } from "./circuit.js";
@@ -16,6 +17,7 @@ import clock from "../examples/clock-board.breaded.json?raw";
 import bus from "../examples/bus-board.breaded.json?raw";
 import memory from "../examples/memory-board.breaded.json?raw";
 import computer from "../examples/computer-board.breaded.json?raw";
+import lettersBoard from "../examples/letters-board.breaded.json?raw";
 import { computerPanel } from "./computer-panel.js";
 import { clockPanel } from "./clock-panel.js";
 
@@ -25,6 +27,7 @@ const examples = [
   ["8-bit register and bus", bus],
   ["Copy a byte into RAM", memory],
   ["8-bit computer", computer],
+  ["Spell TRY with segments", lettersBoard],
 ] as const;
 
 type H = Html.H<Act>;
@@ -110,6 +113,11 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
   const note = (message: string) => h.p.class("wiring-note").attr("role", "status").children(message);
   const placing = m.tool !== "select" && m.tool !== "pan";
   return h.aside.class("inspector bench-panel").children(
+    letters(h, report, id => {
+      const item = b.parts.find(p => p.part.id === id)!;
+      const a = holePosition(b, item.a), end = holePosition(b, item.b);
+      return { x: a.x + end.x, y: a.y + end.y };
+    }),
     computerPanel(h, m, analysis),
     clockPanel(h, m, analysis.circuit, report),
     instruments(h, analysis.circuit, report, analysis.holes, m.meter, selected, meter => Act.Meter({ meter })),
@@ -154,6 +162,7 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
       h.p.children("Drag the frame to move the board. Deleting it also removes attached parts and wires."),
     ) : null,
     mounted ? h.div.children(
+      mounted.part.kind === "ic" ? guide(h, mounted.part, report.logic?.displays?.[mounted.part.id]?.lit ?? "") : null,
       settings(h, mounted.part, analysis.circuit, Act.Toggle(), value => Act.Value({ value }), part => Act.Configure({ part })),
       mounted.part.kind === "ic" ? null : h.p.children(mounted.part.kind === "npn"
         ? "Collector " + mounted.a + " · Base " + baseHole(mounted) + " · Emitter " + mounted.b

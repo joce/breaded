@@ -9,6 +9,9 @@ const chips = [
   ["BCD-CC", "Decoder · common cathode"], ["BCD-CA", "Decoder · common anode"],
   ["HEX-CC", "Hex decoder · common cathode"],
   ["SEG7-CC", "7-segment · common cathode"], ["SEG7-CA", "7-segment · common anode"],
+  ["SEG9-CC", "9-segment · common cathode"], ["SEG9-CA", "9-segment · common anode"],
+  ["SEG14-CC", "14-segment · common cathode"], ["SEG14-CA", "14-segment · common anode"],
+  ["SEG16-CC", "16-segment · common cathode"], ["SEG16-CA", "16-segment · common anode"],
 ] as const;
 
 export function chipTools<M>(h: Html.H<M>, chosen: IC["chip"] | null, place: (chip: IC["chip"]) => M, enabled = true) {

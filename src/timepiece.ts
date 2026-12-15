@@ -18,7 +18,7 @@ export function clockFace(bench: Bench, report: Report) {
   const readings = new Map(Object.entries(report.logic?.displays ?? {}));
   const displays = bench.parts.flatMap(({ part, a, b }) => {
     const display = readings.get(part.id);
-    if (!display) return [];
+    if (!display || display.size) return [];
     const left = holePosition(bench, a), right = holePosition(bench, b);
     return [{ ...display, x: left.x + right.x, y: left.y + right.y }];
   }).sort((a, b) => a.x - b.x || a.y - b.y);

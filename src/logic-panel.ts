@@ -7,7 +7,7 @@ import { logicTrace, type LogicFrame } from "./digital.js";
 import { isDataPart, isDisplay, isPair, ls00Gates, packagePins, partNumber, type IC } from "./packages.js";
 import { isMemory } from "./memory.js";
 import { capacitorVoltage, timing, type Timer } from "./timer.js";
-import { sevenSegment } from "./segment-art.js";
+import { segmentDisplay } from "./segment-art.js";
 
 const meanings = { "0": "Low", "1": "High", X: "Unknown", Z: "Floating" };
 export function pinout<M>(h: Html.H<M>, part: IC, report: Report, holes?: readonly string[]) {
@@ -202,10 +202,18 @@ function display(h: H, circuit: Circuit, state: State) {
       { label: p.id + " · Clock and BCD", pins: [1, 6, 7, 8, 9].map(pin) },
       { label: p.id + " · Reset and carry", pins: [1, 2, 3, 4].map(pin) },
     ];
-    if (isDisplay(p.chip)) return [
-      { label: p.id + " · Segments a–d", pins: [7, 6, 4, 2].map(pin) },
-      { label: p.id + " · Segments e–g and point", pins: [1, 9, 10, 5].map(pin) },
-    ];
+    if (isDisplay(p.chip)) {
+      const groups = [
+        { label: p.id + " · Segments a–d", pins: [7, 6, 4, 2].map(pin) },
+        { label: p.id + " · Segments e–g and point", pins: [1, 9, 10, 5].map(pin) },
+      ];
+      const extra = packagePins(p).filter(c => c.role === "segment" && c.number > 10);
+      for (let i = 0; i < extra.length; i += 5) {
+        const bars = extra.slice(i, i + 5);
+        groups.push({ label: p.id + " · Segments " + bars.map(b => b.name).join(" "), pins: bars.map(b => pin(b.number)) });
+      }
+      return groups;
+    }
     if (p.chip === "74LS00") return ls00Gates.map((numbers, i) => ({
       label: p.id + " · NAND " + (i + 1), pins: numbers.map(pin),
     }));
@@ -291,8 +299,8 @@ function display(h: H, circuit: Circuit, state: State) {
         })) : null,
         screens.length ? h.div.class("display-row").attr("aria-live", "polite").children(
           ...screens.map(([id, s]) => h.div.class("display-reading").children(
-            h.svg.attrs({ viewBox: "-32 -48 64 96", width: "46", height: "69" }).children(sevenSegment(h, s.lit)),
-            h.div.children(h.strong.children(id + " · " + (s.hex ?? s.digit ?? (s.lit ? "Partial" : "Blank"))),
+            h.svg.attrs({ viewBox: "-32 -48 64 96", width: "46", height: "69" }).children(segmentDisplay(h, s.size ?? 7, s.lit)),
+            h.div.children(h.strong.children(id + " · " + (s.hex ?? s.digit ?? (s.lit ? s.size ? "Pattern" : "Partial" : "Blank"))),
               h.div.children(s.lit || "All off")),
           )),
           step("Next digit", nextDigit),
