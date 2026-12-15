@@ -2,6 +2,7 @@ import type { Html } from "effect/ui/html";
 import type { IC } from "./packages.js";
 
 const chips = [
+  ["74LS173A", "4-bit register"], ["74LS245", "8-bit bus transceiver"], ["74LS283", "4-bit adder"],
   ["BCD10", "Decade counter"],
   ["COUNT60", "Seconds or minutes"], ["COUNT24", "Hours"],
   ["BCD-CC", "Decoder · common cathode"], ["BCD-CA", "Decoder · common anode"],

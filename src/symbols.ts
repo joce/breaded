@@ -94,7 +94,7 @@ function chipGlyph<M>(h: Html.H<M>, part: IC, turn: number, selected: boolean, s
         h.path.attrs({ d: "M" + x + " " + y + "H" + dir * 70, stroke: ink, "stroke-width": "2.5" }),
         label(dir * 84, y - 12, String(number), 12, "#46695d"),
         label(dir * (display ? 52 : 38), y, name.length > 7 ? name.slice(0, 6) + "…" : name, name.length > 5 ? 12 : 15,
-          role === "output" ? "#a14514" : role === "power" ? "#b72d39" : role === "nc" ? "#788782" : ink),
+          role === "output" ? "#a14514" : role === "io" ? "#65479a" : role === "power" ? "#b72d39" : role === "nc" ? "#788782" : ink),
       );
     }),
   );

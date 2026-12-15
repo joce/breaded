@@ -37,7 +37,8 @@ export const Act = UiSchema.TaggedEnum({
   Up: { point: Point }, Clear: {}, Cancel: {}, Rotate: {}, Flip: {}, Split: {}, Delete: {},
   Color: { color: Color }, ResetRoute: {}, Bend: {}, Toggle: {}, Value: { value: Schema.Finite },
   Configure: { part: Device },
-  Undo: {}, Redo: {}, View: { delta: Schema.Finite }, Resize: { delta: Schema.Finite, size: Point },
+  Undo: {}, Redo: {}, View: { delta: Schema.Finite },
+  Resize: { delta: Schema.Finite, size: Point, top: Schema.optionalKey(Schema.Finite) },
   Saved: { result: Schema.Literals(["saved", "conflict", "blocked"]), text: Schema.String },
   Files: { open: Schema.Boolean },
   Imported: { bench: Bench, requires: Schema.Array(Schema.String), stored: Schema.String },
@@ -129,8 +130,8 @@ export function previewBench(m: Workbench) {
   return { bench: { ...bench, boards }, offset };
 }
 
-function resize(m: Workbench, size: Point, delta: number) {
-  const center = { x: size.x / 2, y: 120 + size.y / 2 };
+function resize(m: Workbench, size: Point, delta: number, toolbarBottom = 120) {
+  const center = { x: size.x / 2, y: toolbarBottom + size.y / 2 };
   const adjust = (zoom: number, p: Point) => ({
     ...m, zoom, offset: { x: center.x - p.x * zoom, y: center.y - p.y * zoom },
   });
@@ -180,7 +181,7 @@ function step(m: Workbench, act: Act): Workbench {
       ...initialBench(act.bench), stored: act.stored, requires: act.requires, hasCopy: m.hasCopy,
     };
     case "View": return m;
-    case "Resize": return resize(m, act.size, act.delta);
+    case "Resize": return resize(m, act.size, act.delta, act.top);
     case "Generate": return m;
     case "Replace": return { ...m, replacing: true };
     case "CopyError": return { ...m, replacing: false, notice: "Could not create a copy. Check browser storage and try again." };

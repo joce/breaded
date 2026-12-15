@@ -13,11 +13,13 @@ import nand from "../examples/nand-board.breaded.json?raw";
 import timer from "../examples/timer-board.breaded.json?raw";
 import count from "../examples/count-board.breaded.json?raw";
 import clock from "../examples/clock-board.breaded.json?raw";
+import bus from "../examples/bus-board.breaded.json?raw";
 import { clockPanel } from "./clock-panel.js";
 
 const examples = [
   ["Count to nine", count], ["555 clock & single step", timer], ["74LS00 NAND indicator", nand],
   ["24-hour clock", clock],
+  ["8-bit register and bus", bus],
 ] as const;
 
 type H = Html.H<Act>;

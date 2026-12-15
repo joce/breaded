@@ -4,7 +4,7 @@ export type IC = Extract<Device, { kind: "ic" }>;
 export interface PackagePin {
   readonly number: number;
   readonly name: string;
-  readonly role: "input" | "output" | "power" | "ground" | "nc" | "analog" | "segment" | "common";
+  readonly role: "input" | "output" | "io" | "power" | "ground" | "nc" | "analog" | "segment" | "common";
 }
 
 // TI SDLS025D §5, N package, top view. Numbering runs counterclockwise.
@@ -30,6 +30,24 @@ const ne555: readonly PackagePin[] = [
 export const ls00Gates = [[1, 2, 3], [4, 5, 6], [10, 9, 8], [13, 12, 11]] as const;
 export const partNumber = ({ chip }: IC) => typeof chip === "string" ? chip : chip.id;
 
+// DIP pin numbers from TI SDLS067A, SDLS146B and SDLS095A.
+function dataPins(names: string[], outputs: number[], io: number[] = []): PackagePin[] {
+  return names.map((name, i) => ({
+    number: i + 1, name, role: name === "GND" ? "ground" : name === "VCC" ? "power" :
+      io.includes(i + 1) ? "io" : outputs.includes(i + 1) ? "output" : "input",
+  }));
+}
+const dataParts = {
+  "74LS173A": dataPins(["M", "N", "1Q", "2Q", "3Q", "4Q", "CLK", "GND",
+    "G1", "G2", "4D", "3D", "2D", "1D", "CLR", "VCC"], [3, 4, 5, 6]),
+  "74LS245": dataPins(["DIR", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "GND",
+    "B8", "B7", "B6", "B5", "B4", "B3", "B2", "B1", "/OE", "VCC"], [], [2,3,4,5,6,7,8,9,11,12,13,14,15,16,17,18]),
+  "74LS283": dataPins(["S2", "B2", "A2", "S1", "A1", "B1", "C0", "GND",
+    "C4", "S4", "B4", "A4", "S3", "A3", "B3", "VCC"], [1, 4, 9, 10, 13]),
+};
+export const isDataPart = (chip: IC["chip"]): chip is keyof typeof dataParts =>
+  typeof chip === "string" && Object.hasOwn(dataParts, chip);
+
 // Breaded teaching packages. Decoder and counter count bits from the LSB.
 function logicPins(names: string[], inputs: number): PackagePin[] {
   return names.map((name, i) => ({
@@ -52,6 +70,7 @@ export const isDecoder = (chip: IC["chip"]) => chip === "BCD-CC" || chip === "BC
 /** Sparse definitions leave unused physical contacts in the package. */
 export function packagePins({ chip }: IC): readonly PackagePin[] {
   if (chip === "74LS00") return ls00;
+  if (isDataPart(chip)) return dataParts[chip];
   if (chip === "NE555") return ne555;
   if (chip === "BCD10") return decade;
   if (isPair(chip)) return pair;

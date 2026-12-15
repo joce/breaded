@@ -3,6 +3,11 @@ import { DevToolsVite } from "@effect/ui-devtools/node";
 
 export default defineConfig({
   plugins: [DevToolsVite.plugin({ dispatch: process.env.BREADED_DISPATCH === "1" })],
-  build: { outDir: "dist/web" },
+  build: {
+    outDir: "dist/web",
+    // The workbench and its growing example library can change without
+    // invalidating the cached Effect runtime.
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: "effect", test: /node_modules/ }] } } },
+  },
   server: { host: "127.0.0.1", strictPort: true },
 });

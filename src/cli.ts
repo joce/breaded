@@ -13,6 +13,7 @@ import { measure } from "./measure.js";
 import { advice } from "./advice.js";
 import { simulate } from "./transient.js";
 import { logicTrace } from "./digital.js";
+import { capture, Edge } from "./bus.js";
 import { checkLibrary } from "./library.js";
 import { compareChips } from "./compare.js";
 
@@ -30,7 +31,7 @@ const Ticks = Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ m
 const run = Effect.gen(function* () {
   const args = process.argv.slice(2);
   const mode = args[0]?.startsWith("--") ? args.shift() : undefined;
-  const probes = args.splice(0, mode === "--measure" || mode === "--step" ? 3 :
+  const probes = args.splice(0, mode === "--measure" || mode === "--step" || mode === "--capture" ? 3 :
     mode === "--clock" ? (args.length === 3 ? 2 : 1) :
     mode === "--scope" || mode === "--compare" ? 2 : mode === "--logic" ? 1 : 0);
   if (args.length > 1 || (mode && !args.length)) {
@@ -47,7 +48,7 @@ const run = Effect.gen(function* () {
   });
   if (mode === "--compare") return yield* attempt(() =>
     compareChips(checkLibrary(JSON.parse(input)), probes[0]!, probes[1]!));
-  if (mode === "--measure" || mode === "--scope" || mode === "--logic" || mode === "--step") return yield* attempt(() => {
+  if (mode === "--measure" || mode === "--scope" || mode === "--logic" || mode === "--step" || mode === "--capture") return yield* attempt(() => {
     const value = JSON.parse(input);
     function schematic() {
       const drawing = readDrawing(value).data;
@@ -57,6 +58,11 @@ const run = Effect.gen(function* () {
     const { circuit, report, holes } = value?.kind === "board" || (value?.kind === undefined && Array.isArray(value?.boards))
       ? analyzeBench(readBoard(value).data) : schematic();
     if (mode === "--logic") return logicTrace(circuit, Number(probes[0]));
+    if (mode === "--capture") {
+      const edge = Schema.decodeUnknownSync(Edge)(probes[2]);
+      const until = Schema.decodeUnknownSync(Schema.NumberFromString)(probes[0]);
+      return capture(circuit, logicTrace(circuit, until), probes[1]!, edge);
+    }
     if (mode === "--step") {
       const { target, count, contact } = Schema.decodeUnknownSync(Step)({
         target: probes[0], count: Number(probes[1]), contact: probes[2],

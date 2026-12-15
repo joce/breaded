@@ -30,6 +30,21 @@ const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Sw
   diode: "Diode", npn: "NPN transistor", ic: "74LS00" };
 
 export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
+  if (part.kind === "ic" && part.chip === "74LS173A") return h.div.class("chip-info").children(
+    h.strong.children("4-bit register · 18 ns"),
+    h.p.children("Wire pin 16 to 5 V and pin 8 to ground. Ground M and N to see Q. Raising either releases the outputs without erasing the stored bits."),
+    h.p.children("With G1 and G2 low, CLK rising copies D to Q. Raise either to hold. Raising CLR resets all four bits."),
+  );
+  if (part.kind === "ic" && part.chip === "74LS245") return h.div.class("chip-info").children(
+    h.strong.children("8-bit bus transceiver · 8 ns"),
+    h.p.children("Wire pin 20 to 5 V and pin 10 to ground. Pull /OE low to connect the two sides. DIR high copies A to B, low copies B to A."),
+    h.p.children("Raise /OE to release both sides. A released pin can still read a bit driven by another chip."),
+  );
+  if (part.kind === "ic" && part.chip === "74LS283") return h.div.class("chip-info").children(
+    h.strong.children("4-bit adder · 16 ns"),
+    h.p.children("Wire pin 16 to 5 V and pin 8 to ground. Add A and B plus C0. Pin names ending in 1 are the least significant bits."),
+    h.p.children("S1–S4 show the low four bits. Connect C4 to C0 of the next adder to pass a carry into the upper four bits."),
+  );
   if (part.kind === "ic" && isPair(part.chip)) return h.div.class("chip-info").children(
     h.strong.children("Two-digit counter · 00 to " + (part.chip === "COUNT24" ? "23" : "59")),
     h.p.children("Connect pin 14 to 5 V and pin 7 to ground. Set RESET low and EN high to count rising edges on CLK."),

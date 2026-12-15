@@ -90,6 +90,22 @@
 .logic-values { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 7px }
 .logic-values span:last-child { color: #ffbf68 }
 .logic-values strong { color: white }
+.trigger-tools { display: grid; grid-template-columns: minmax(100px, 1fr) 132px auto auto auto; gap: 7px; margin-bottom: 14px }
+.trigger-tools button { padding-inline: 9px }
+.scope .trigger-tools + .transport { margin-block: 0 12px }
+.edge-note, .bus-values, .bus-values > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px }
+.edge-note { margin-top: 9px; font-size: 13px; color: #f6c98b; min-height: 19px }
+.edge-note strong { font-weight: 500; color: #bfdbd1 }
+.bus-values { border-bottom: 1px solid #34514c; padding: 0 3px 12px; margin-bottom: 9px; gap: 8px 18px }
+.bus-values > div { flex: 1 1 auto; font-size: 14px }
+.bus-values strong { color: #83f6ce; font-size: 18px }
+.bus-values > div:first-child strong { color: #ffbf68 }
+.bus-values small { color: #c8b9f7; font-size: 13px }
+@media (max-width: 770px) {
+  .trigger-tools { grid-template-columns: 1fr 1fr auto }
+  .trigger-tools select:first-child { grid-column: span 2 }
+  .trigger-tools button { white-space: normal; padding-inline: 5px }
+}
 .scope-screen input[type=range] { padding: 0; accent-color: #76e5c6; cursor: pointer }
 @media (min-width: 570px) and (max-width: 780px) {
   .multimeter { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px }
