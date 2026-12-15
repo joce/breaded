@@ -1,8 +1,11 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Project } from "./lesson.js";
+import { Action } from "./practice.js";
 
 export const Message = UiSchema.TaggedEnum({
+  StartPractice: {},
+  Practice: { action: Action },
   SetVoltage: { value: Project.fields.volts },
   SetResistance: { value: Project.fields.ohms },
   ToggleSwitch: {},

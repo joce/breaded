@@ -5,6 +5,12 @@ experiment with one fixed circuit. Look at a breadboard, switch to the
 schematic and see how the same LED responds. Start your own design with
 **Draw circuit** or **Wire board**.
 
+Choose **Practice** on First light to predict what happens when you
+double a resistance, open a switch or reverse the LED. Each question
+starts with a fresh copy of the circuit. Check the meter in either
+view, retry or leave at any time. Practice works offline and leaves
+your saved circuits alone.
+
 Follow [Measuring a DC circuit](docs/dc.md) to try the multimeter in either
 editor. Import the LED loop and voltage divider, predict their readings,
 then swap the leads or open a switch. The command line accepts the same files.

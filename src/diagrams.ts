@@ -6,7 +6,7 @@ import { holeNets } from "./first-light.js";
 type H = Html.H<Message>;
 const series = (count: number) => Array.from({ length: count }, (_, i) => i);
 
-function draw(h: H) {
+function draw(h: H, interactive = true) {
   return {
     box: (x: number, y: number, w: number, height: number, fill: string, radius = 0) =>
       h.rect.attrs({ x: String(x), y: String(y), width: String(w), height: String(height), fill, rx: String(radius) }),
@@ -16,7 +16,7 @@ function draw(h: H) {
       h.svgText.attrs({ x: String(x), y: String(y), "font-size": String(size), fill, "text-anchor": "middle" }).children(text),
     line: (d: string, stroke: string, width = 3) =>
       h.path.attrs({ d, fill: "none", stroke, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round" }),
-    action: (name: string, message: Message) => h.g.class("action")
+    action: (name: string, message: Message) => !interactive ? h.g : h.g.class("action")
       .attrs({ role: "button", tabindex: "0", "aria-label": name })
       .on("click", message)
       // Effect UI cancels only events that emit a message. Tab and Shift+Tab pass through.
@@ -84,9 +84,9 @@ const contacts = Object.keys(holeNets(false)).map(hole => {
   return { hole, x: 100 + 20 * Number(column), y: rails[row!] ?? rows["jihgfedcba".indexOf(row!)]! };
 });
 
-export function breadboard(h: H, reading: Experiment, guide: boolean, selected: string | null) {
+export function breadboard(h: H, reading: Experiment, guide: boolean, selected: string | null, interactive = true) {
   const { project: p, lit, amps } = reading;
-  const { line, dot, label, box, action } = draw(h);
+  const { line, dot, label, box, action } = draw(h, interactive);
   const red = "#db443b";
   const dark = "#303a45";
   const green = "#078769";
@@ -170,8 +170,8 @@ export function breadboard(h: H, reading: Experiment, guide: boolean, selected: 
   );
 }
 
-export function schematic(h: H, { project: p, lit }: Experiment, flow: boolean) {
-  const { line, label, dot, box, action } = draw(h);
+export function schematic(h: H, { project: p, lit }: Experiment, flow: boolean, interactive = true) {
+  const { line, label, dot, box, action } = draw(h, interactive);
   const ink = "#243b38";
   const wire = "#11745d";
   const path = "M154 216V126H265 M347 126H450 M558 126H658V217 M658 273V392H154V274";

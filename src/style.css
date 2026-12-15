@@ -99,6 +99,16 @@ main { display: grid; flex: 1; grid-template-columns: minmax(0,1fr) clamp(330px,
 }
 .tools { width: 100% }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end }
+.practice-start { font-size: 13px; background: #e1f1e9; border-color: #b4d9ca; color: #115641; padding: 8px 12px }
+.practice-step { color: #146c57; font-weight: 650; font-size: 13px; margin: 4px 0 14px }
+.practice h1 { font-size: 24px; line-height: 1.2 }
+.practice .question { color: inherit; font-size: 16px; margin: 12px 0 18px }
+.choices { display: grid; gap: 8px }
+.choices button { justify-content: start; border-color: #b9cfc6; min-height: 44px; text-align: left }
+.choices button:hover { border-color: #146c57 }
+.practice .result { border-left: 3px solid #187258; padding-left: 12px; margin: 18px 0 }
+.practice .trial-actions { flex-wrap: wrap }
+.practice .hint { min-height: 100px }
 .probes { cursor: crosshair }
 .probes rect:hover { stroke: #6d3d00; stroke-width: 2 }
 .probe {

@@ -27,6 +27,36 @@ async function exerciseComputer(boardIds) {
     return status === "Offline ready" && iframe.contentWindow.navigator.serviceWorker.controller;
   }, "the production app to confirm service worker activation", 12000);
   await fetch("/active", { method: "POST" });
+  const lesson = iframe.contentDocument;
+  const resistance = lesson.getElementById("R1");
+  resistance.value = "500";
+  resistance.dispatchEvent(new iframe.contentWindow.Event("input", { bubbles: true }));
+  const current = () => lesson.querySelector(".meter output")?.textContent;
+  const across = (part, value) => [...lesson.querySelectorAll(".meter .row")].some(row =>
+    row.textContent.startsWith("Across " + part) && row.querySelector("strong")?.textContent === value);
+  await until(() => current() === "6.00 mA", "a custom First light circuit");
+  const practiceButton = name => [...lesson.querySelectorAll("button")].find(b => b.textContent.trim() === name);
+  practiceButton("Practice").click();
+  await until(() => practiceButton("Half as much") && current() === "9.09 mA", "fresh practice circuit");
+  practiceButton("Half as much").click();
+  await until(() => current() === "4.55 mA", "practice result");
+  practiceButton("Schematic").click();
+  await until(() => lesson.querySelector(".diagram.schematic") && current() === "4.55 mA", "same result on the schematic");
+  practiceButton("Next question").click();
+  await until(() => practiceButton("Floating") && current() === "9.09 mA", "switch prediction");
+  practiceButton("Floating").click();
+  await until(() => current() === "0.00 mA" && across("R1", "0.00 V") && across("D1", "Floating"), "floating LED");
+  await until(() => lesson.activeElement === lesson.querySelector("aside h1"), "focus after choosing the third answer");
+  practiceButton("Next question").click();
+  await until(() => practiceButton("No current, −5 V"), "polarity prediction");
+  practiceButton("No current, −5 V").click();
+  await until(() => current() === "0.00 mA" && across("D1", "-5.00 V"), "reverse voltage");
+  practiceButton("Finish").click();
+  const restored = doc => doc?.getElementById("R1")?.value === "500" && doc.querySelector(".diagram.board");
+  await until(() => restored(lesson), "original lesson after practice");
+  iframe.src = "/";
+  await until(() => iframe.contentDocument !== lesson &&
+    restored(iframe.contentDocument), "saved lesson after offline reload");
   iframe.src = "/?editor=board";
   const chooser = 'select[aria-label="Example board"]';
   await until(() => iframe.contentDocument?.querySelector(chooser), "offline board editor");
