@@ -11,6 +11,10 @@ const owners = (pins: readonly string[]) => [...new Set(pins.map(pin => pin.slic
 // The solver names the part that closed the loop, which depends on part order.
 // Follow only the other ideal connections to locate the whole bypass.
 function solverAdvice({ parts, connections }: Circuit, issue: Diagnostic): Advice {
+  if (issue.ledConflict) return {
+    title: issue.ledConflict.reason === "ambiguous" ? "Unknown current split" : "Missing series resistance",
+    parts: issue.ledConflict.ids, message: issue.message,
+  };
   if (issue.net) return {
     title: "Floating connection", message: issue.message,
     parts: owners(Object.keys(connections).filter(pin => connections[pin] === issue.net)),
@@ -78,7 +82,8 @@ export function advice(circuit: Circuit, report: Report): readonly Advice[] {
       MissingPower: "Check chip power", FloatingInput: "Floating input", Indeterminate: "Unknown level",
       Contention: "Opposing drivers", Unstable: "Unstable feedback", Overcurrent: "Too much current", MissingPin: "Open path",
     };
-    return diagnostics.map(d => {
+    const notes = diagnostics.map(d => {
+      if (d.ledConflict) return solverAdvice(circuit, d);
       const affected = new Set<string>();
       if (d.part) affected.add(d.part.split(":")[0]!);
       if (d.net) {
@@ -87,14 +92,17 @@ export function advice(circuit: Circuit, report: Report): readonly Advice[] {
       }
       return { title: titles[d.code] ?? "No reading", message: d.message, parts: [...affected] };
     });
+    const passive = parts.every(p => p.kind !== "ic" ||
+      (typeof p.chip !== "string" && p.chip.model.kind === "network"));
+    return passive && measurements ? [...notes, ...darkLeds(circuit, measurements)] : notes;
   }
   const notes: Advice[] = [];
   const supplies = parts.filter(p => p.kind === "source");
   const leds = parts.filter(p => p.kind === "led");
   const unsupported = diagnostics.find(d => d.code === "Unsupported");
   if (unsupported) {
-    const affected = parts.length > 128 ? parts : parts.filter(p =>
-      (p.kind === "source" && supplies.length > 1) || (p.kind === "led" && leds.length > 1));
+    const nonlinear = parts.some(p => p.kind === "npn" || p.kind === "diode");
+    const affected = parts.length > 128 ? parts : nonlinear ? leds : supplies;
     return [{
       title: "Simplify the circuit", message: unsupported.message + " Remove extra parts to get a reading.",
       parts: affected.map(p => p.id),
@@ -125,10 +133,15 @@ export function advice(circuit: Circuit, report: Report): readonly Advice[] {
       message: `Add a DC supply to power ${ids.length ? list(ids) : "the circuit"}. Include a resistor in the loop.`,
     });
   }
-  const led = leds[0];
-  if (led && diagnostics.some(d => d.code === "Overcurrent" && d.part === led.id)) {
-    const resistors = parts.filter(p => p.kind === "resistor");
-    const series = resistors.length === 1 ? resistors[0]?.id : undefined;
+  for (const led of leds) {
+    if (!diagnostics.some(d => d.code === "Overcurrent" && d.part === led.id)) continue;
+    // Only name an adjacent resistor if no other branch taps that connection.
+    const series = [".a", ".b"].flatMap(side => {
+      const net = connections[led.id + side];
+      const neighbors = Object.keys(connections).filter(pin => connections[pin] === net);
+      if (!net || neighbors.length !== 2) return [];
+      return parts.filter(p => p.kind === "resistor" && neighbors.some(pin => pin.startsWith(p.id + ".")));
+    })[0]?.id;
     notes.push({
       title: "Too much current", parts: series ? [led.id, series] : [led.id],
       message: `${led.id} exceeds this LED model’s 20 mA limit. Increase the series resistance${series ? " at " + series : ""} and measure again.`,
@@ -182,7 +195,13 @@ export function advice(circuit: Circuit, report: Report): readonly Advice[] {
     title: "Floating connection", parts: owners(isolated),
     message: `Voltage at ${list(isolated)} is undefined. Trace the path back to ${supplies[0]!.id} and check for gaps.`,
   });
-  if (led && measurements.amps[led.id] === 0) {
+  return [...notes, ...darkLeds(circuit, measurements)];
+}
+
+function darkLeds({ parts, connections }: Circuit, measurements: NonNullable<Report["measurements"]>) {
+  const notes: Advice[] = [];
+  for (const led of parts) {
+    if (led.kind !== "led" || measurements.amps[led.id] !== 0) continue;
     const { id, drop } = led;
     const a = measurements.volts[connections[id + ".a"]!];
     const b = measurements.volts[connections[id + ".b"]!];

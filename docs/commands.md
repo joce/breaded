@@ -73,6 +73,7 @@ An invalid edit fails with `EditError` and discards the entire batch.
 The CLI writes the error to stderr and exits unsuccessfully. Valid edits
 may produce an unsolvable circuit. In that case `inspect` returns
 `measurements: null` and diagnostic codes and messages. The DC solver
-currently handles at most 128 parts, exactly one supply and at most
-one LED. The limit bounds the size of its dense matrix. See
+handles up to 128 parts. Resistive DC circuits support one supply and
+multiple LEDs. Circuits with junction diodes or transistors can use
+additional supplies but accept one indicator LED. See
 [the model assumptions](architecture.md) for accuracy limits.

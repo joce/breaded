@@ -9,6 +9,10 @@ Follow [Measuring a DC circuit](docs/dc.md) to try the multimeter in either
 editor. Import the LED loop and voltage divider, predict their readings,
 then swap the leads or open a switch. The command line accepts the same files.
 
+Try [Two LED branches](docs/dc.md#two-led-branches) in either editor.
+Predict which LED carries more current and what happens to its neighbor
+when you open a switch.
+
 To [watch a capacitor charge](docs/rc.md), open **Draw circuit** and
 expand **Example circuits**. Load **Charging capacitor**, open the oscilloscope
 and run one sweep. Change the resistance and predict where the curve will

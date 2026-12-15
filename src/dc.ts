@@ -1,4 +1,5 @@
 import { solveNonlinear } from "./nonlinear.js";
+import { solveLeds } from "./led-network.js";
 
 /** Terminals are net names. Positive current flows from a to b. All units are SI. */
 export type Part = { id: string; a: string; b: string } & (
@@ -98,11 +99,11 @@ export function validateParts(parts: readonly Part[]) {
         if (typeof part.closed !== "boolean") throw new Error(`Invalid switch state for ${part.id}.`);
         break;
       case "led":
-        if (led) throw new Error("Only one LED is supported.");
+        if (led && nonlinear) throw new Error("Circuits with diodes or transistors support only one LED.");
         if (!Number.isFinite(part.drop) || part.drop <= 0) {
           throw new Error(`${part.id} needs a positive, finite forward drop.`);
         }
-        led = part;
+        led ??= part;
         break;
       default:
         throw new Error("Unknown component kind.");
@@ -137,24 +138,29 @@ export function solve(parts: readonly Part[], report?: (warning: Warning) => voi
   // Test the open-circuit voltage first. A conducting LED clamps its terminals
   // to the forward drop. A floating terminal cannot sustain a DC current.
   const base = parts.filter(p => p.kind !== "capacitor" && p.kind !== "led" && (p.kind !== "switch" || p.closed));
-  let result = prepare(base, source.b, 0)(source.volts);
+  const leds = parts.filter(p => p.kind === "led");
+  const evaluate = (branches: readonly Part[]) =>
+    prepare(branches, source.b, 0, false, { refineDC: leds.length > 1 })(source.volts);
+  let result = leds.length > 1 ? solveLeds(base, leds, evaluate) : evaluate(base);
   const warnings: string[] = [];
   function warn(issue: Warning) {
     warnings.push(issue.message);
     report?.(issue);
   }
-  if (led) {
+  if (led && leds.length === 1) {
     const a = result.volts.get(led.a);
     const b = result.volts.get(led.b);
     // Roundoff at the exact threshold must not turn an open LED into
     // another ideal voltage constraint in parallel with the supply.
     const tolerance = 32 * Number.EPSILON * Math.max(Math.abs(a ?? 0), Math.abs(b ?? 0), led.drop);
     if (a !== undefined && b !== undefined && a - b - led.drop > tolerance) {
-      result = prepare([...base, led], source.b, 0)(source.volts);
-      // Allow a picoamp of roundoff at the exact rated current.
-      if (result.amps.get(led.id)! > 0.02 + 1e-12) {
-        warn({ code: "Overcurrent", part: led.id, message: `${led.id} overcurrent: above the example LED's 20 mA limit.` });
-      }
+      result = evaluate([...base, led]);
+    }
+  }
+  for (const { id } of leds) {
+    // Allow a picoamp of roundoff at the exact rated current.
+    if ((result.amps.get(id) ?? 0) > 0.02 + 1e-12) {
+      warn({ code: "Overcurrent", part: id, message: `${id} overcurrent: above the example LED's 20 mA limit.` });
     }
   }
   for (const net of nets) {
@@ -168,7 +174,8 @@ export function solve(parts: readonly Part[], report?: (warning: Warning) => voi
 }
 
 /** Compile the conducting branches once. Only the right-hand side changes between steps. */
-export function prepare(branches: readonly Part[], ground: string, dt: number, holdCurrent = false) {
+export function prepare(branches: readonly Part[], ground: string, dt: number, holdCurrent = false,
+  { refineDC = false } = {}) {
   // Only the source-connected island has a reference voltage. DC reports
   // omitted nets as floating. Transient mode rejects them.
   const neighbors = new Map<string, string[]>();
@@ -291,6 +298,23 @@ export function prepare(branches: readonly Part[], ground: string, dt: number, h
         : p.kind === "led" ? p.drop : previous ? previous[p.id]! : p.initial;
     }
     const x = evaluate(rhs);
+    if (refineDC) {
+      // A low resistance between two nearly equal voltages makes the
+      // assembled conductances prone to cancellation. Recompute KCL from
+      // physical branch currents and solve once for the remaining error.
+      const residual = new Float64Array(size);
+      for (const p of active) {
+        const a = index.get(p.a), b = index.get(p.b);
+        const drop = (a === undefined ? 0 : x[a]!) - (b === undefined ? 0 : x[b]!);
+        const i = currentIndex.get(p.id);
+        const current = p.kind === "resistor" ? drop / p.ohms : x[i!]!;
+        if (i !== undefined) residual[i] = rhs[i]! - drop;
+        if (a !== undefined) residual[a] = residual[a]! - current;
+        if (b !== undefined) residual[b] = residual[b]! + current;
+      }
+      const correction = evaluate(residual);
+      for (let i = 0; i < size; ++i) x[i] = x[i]! + correction[i]!;
+    }
     const volts = new Map([[ground, 0]]);
     for (const [net, i] of index) volts.set(net, x[i]!);
     const amps = new Map<string, number>();

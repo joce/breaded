@@ -15,17 +15,35 @@ reference. Positive current flows from `a` to `b`, so a source delivering
 power can report negative current. The UI converts SI units for display.
 
 The solver uses modified nodal analysis for small, steady-state circuits with
-one ideal DC source, resistors, ideal switches and at most one LED. It first
-solves with the LED open. If the forward voltage exceeds the specified drop,
-it solves again holding that drop constant. A floating net has no defined
+one ideal DC source, resistors, ideal switches and fixed-drop LEDs. With
+one LED it first solves with the LED open. If the forward voltage exceeds
+the specified drop, it solves again holding that drop constant.
+A floating net has no defined
 voltage relative to the reference. Its voltage is omitted and a warning is
 returned. Conflicting ideal constraints can make a solution impossible.
 
 At the exact LED threshold the current is zero. To absorb floating-point
 roundoff, the solver requires the excess voltage to exceed 32 times
 JavaScript's machine epsilon times the largest magnitude of the two pin
-voltages and the forward drop. Generated schematics preserve the source
+voltages and the forward drop. For multiple LEDs the scale also includes
+the supply magnitude so roundoff in a series string does not light it.
+Generated schematics preserve the source
 part order so the solver processes constraints in the same order.
+
+With several LEDs the [DC solver](../src/led-network.ts) searches for a
+consistent set of conducting branches. A conducting LED holds its forward
+drop and passes positive current. An open LED passes no current. To test
+series strings it temporarily connects isolated sections, then removes
+zero-current connections before reporting voltages. An ideal path that
+could divert a lit LED's current without changing a voltage makes the
+split ambiguous. Breaded asks for separate resistors in this case.
+It also reports an error if the supply forces excess voltage across
+a string without any resistance, or if the iteration limit is reached.
+
+The multi-LED calculation applies to steady DC circuits. Junction diode,
+transistor and digital models still accept one indicator LED each.
+Segment displays have their own load model. Linear time sweeps and AC
+analysis exclude LEDs.
 
 For a closed loop with a 5 V supply, a 2 V LED and a 330 Ω resistor, the
 resistor sees 3 V. Ohm's law gives `3 V / 330 Ω ≈ 9.09 mA`. Opening the switch

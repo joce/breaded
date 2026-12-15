@@ -16,6 +16,7 @@ import { readDrawing } from "./portable.js";
 import type { WireReading } from "./wire-readings.js";
 import { referenceSupply, voltageAt } from "./measure.js";
 import parallel from "../examples/parallel.breaded.json?raw";
+import indicators from "../examples/two-leds.breaded.json?raw";
 import rc from "../examples/rc.breaded.json?raw";
 import filter from "../examples/ac-rc.breaded.json?raw";
 import resonance from "../examples/ac-rlc.breaded.json?raw";
@@ -38,6 +39,7 @@ const examples = [
   ["Count to nine", count],
   ["Packaged RC filter", packagedFilter],
   ["Parallel resistors", parallel],
+  ["Two LED branches", indicators],
 ] as const;
 
 type H = Html.H<Action>;
