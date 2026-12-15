@@ -1,0 +1,24 @@
+{
+  "kind": "library",
+  "version": 1,
+  "chips": [
+    {
+      "id": "XOR",
+      "name": "Exclusive OR",
+      "pins": [
+        { "name": "A", "number": 1, "role": "input" },
+        { "name": "B", "number": 2, "role": "input" },
+        { "name": "Y", "number": 3, "role": "output" }
+      ],
+      "model": {
+        "kind": "table",
+        "rows": [
+          { "inputs": "00", "outputs": "0" },
+          { "inputs": "01", "outputs": "1" },
+          { "inputs": "10", "outputs": "1" },
+          { "inputs": "11", "outputs": "0" }
+        ]
+      }
+    }
+  ]
+}

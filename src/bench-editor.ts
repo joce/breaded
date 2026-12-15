@@ -1,12 +1,14 @@
 import { Effect, Schema } from "effect";
 import { Command } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { Bench, checkBench } from "./bench.js";
+import { Bench } from "./bench.js";
+import { Files, Offline } from "./files.js";
+import { boardFile, drawingFile, readBoard, verifyDependencies } from "./portable.js";
 import { workSurface } from "./bench-canvas.js";
 import { benchHint, benchPanel } from "./bench-panel.js";
 import { fromBoard } from "./convert.js";
 import { paperSize } from "./editor.js";
-import { browserStorage, keys } from "./storage.js";
+import { browserStorage, keys, writeDraft } from "./storage.js";
 import { paletteIcon } from "./symbols.js";
 import { Act, type Tool, Workbench, initialBench, updateBench } from "./workbench.js";
 
@@ -14,16 +16,21 @@ const copyUrl = "?editor=schematic&copy=board";
 
 export const restoreBench = Effect.try(() => {
   const text = browserStorage.getItem(keys.board);
-  return { ...initialBench(text ? checkBench(JSON.parse(text)) : undefined), hasCopy: browserStorage.getItem(keys.copy) !== null };
+  try {
+    const file = text === null ? undefined : readBoard(JSON.parse(text));
+    verifyDependencies(file?.requires ?? []);
+    return { ...initialBench(file?.data), hasCopy: browserStorage.getItem(keys.copy) !== null,
+      stored: text, requires: file?.requires ?? [] };
+  } catch (error) {
+    return { ...initialBench(), saved: false, recovery: true, stored: text,
+      notice: "Restore a backup or missing library in Files. " + String(error).slice(0, 120) };
+  }
 }).pipe(Effect.orElseSucceed(() => ({
-  ...initialBench(), saved: false, notice: "Could not load your board. Editing will replace the local draft.",
+  ...initialBench(), saved: false, notice: "Could not load your board. Check browser storage.",
 })));
 
-const Save = Command.make("SaveBench", { args: Bench }, bench =>
-  Effect.try(() => browserStorage.setItem(keys.board, JSON.stringify(bench))).pipe(Effect.match({
-    onSuccess: () => Act.Saved({ success: true }),
-    onFailure: () => Act.Saved({ success: false }),
-  })),
+const Save = Command.make("SaveBench", { args: { text: Schema.String, stored: Schema.NullOr(Schema.String) } }, ({ text, stored }) =>
+  writeDraft(keys.board, text, stored).pipe(Effect.map(result => Act.Saved({ result, text }))),
 );
 
 const Measure = Command.make("MeasureBench", { args: { delta: Schema.Finite } }, ({ delta }) =>
@@ -31,12 +38,14 @@ const Measure = Command.make("MeasureBench", { args: { delta: Schema.Finite } },
 );
 
 const Generate = Command.make("GenerateSchematic", {
-  args: { bench: Bench, replace: Schema.Boolean },
-}, ({ bench, replace }) =>
+  args: { bench: Bench, replace: Schema.Boolean, requires: Schema.Array(Schema.String), stored: Schema.NullOr(Schema.String) },
+}, ({ bench, replace, requires, stored }) =>
   Effect.try(() => {
+    if (browserStorage.getItem(keys.board) !== stored) return Act.Saved({ result: "conflict", text: "" });
+    verifyDependencies(requires);
     if (!replace && browserStorage.getItem(keys.copy) !== null) return Act.Replace();
     const drawing = fromBoard(bench);
-    browserStorage.setItem(keys.copy, JSON.stringify(drawing));
+    browserStorage.setItem(keys.copy, JSON.stringify(drawingFile(drawing, requires)));
     location.assign(copyUrl);
     return Act.Copied();
   }).pipe(Effect.orElseSucceed(() => Act.CopyError())),
@@ -86,16 +95,17 @@ export const BenchEditor = Html.component({
   name: "Breadboard", props: Workbench, model: Workbench, message: Act,
 }).make({
   init: $ => $.set($.props).run(Measure.make({ delta: 0 })),
-  subscriptions: $ => $.model.replacing ? [] : [HtmlSubscription.onDocument("keydown", key, { preventDefault: true })],
+  subscriptions: $ => $.model.replacing || $.model.filing ? [] : [HtmlSubscription.onDocument("keydown", key, { preventDefault: true })],
   update: ($, act) => {
     if (act._tag === "View") return $.run(Measure.make({ delta: act.delta }));
     if (act._tag === "Generate") {
       if (!$.model.saved || !$.model.bench.parts.length) return $.model;
-      return $.run(Generate.make({ bench: $.model.bench, replace: $.model.replacing }));
+      return $.run(Generate.make({ bench: $.model.bench, replace: $.model.replacing, requires: $.model.requires, stored: $.model.stored }));
     }
     const next = updateBench($.model, act);
-    if (next.bench === $.model.bench) return next;
-    const save = $.set(next).run(Save.make(next.bench));
+    if (act._tag === "Imported") return $.set(next).run(Measure.make({ delta: 0 }));
+    if (next.bench === $.model.bench || next.recovery) return next;
+    const save = $.set(next).run(Save.make({ text: JSON.stringify(boardFile(next.bench, next.requires)), stored: next.stored }));
     return act._tag === "AddBoard" || $.model.bench.boards.length !== next.bench.boards.length
       ? save.run(Measure.make({ delta: 0 })) : save;
   },
@@ -109,6 +119,14 @@ export const BenchEditor = Html.component({
         h.a.class("brand").attr("href", "./").children(h.img.attrs({ src: "/toast.svg", alt: "" }), "Breaded"),
         h.div.class("editor-name").children("My breadboard", h.small.children(m.saved ? "Local draft" : "Unsaved")),
         h.div.class("edit-actions").children(
+          Offline(h, {}),
+          Files(h, {
+            props: { project: boardFile(m.bench, m.requires), copy: false, stored: m.stored },
+            onEmit: event => event._tag === "Visible" ? Act.Files({ open: event.open })
+              : event.file.kind === "board" ? Act.Imported({
+                bench: event.file.data, requires: event.file.requires, stored: event.stored,
+              }) : undefined,
+          }),
           historyButton(h, "Undo", Act.Undo(), !!m.past.length || !!m.first),
           historyButton(h, "Redo", Act.Redo(), !!m.future.length),
           historyButton(h, "Clear", Act.Clear(), !empty),
