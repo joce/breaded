@@ -160,7 +160,7 @@ export function dipBody<M>(
   const half = 10 * (pins.length / 2 - 1); // Outermost pin center
   const edge = half + 9;
   const id = part.id.length > 5 ? part.id.slice(0, 4) + "…" : part.id;
-  const ink = { input: "#e7ece8", output: "#a6e9c8", power: "#ffae98", ground: "#a4d3ff", nc: "#9aadae" };
+  const ink = { input: "#e7ece8", output: "#a6e9c8", analog: "#ffe0a3", power: "#ffae98", ground: "#a4d3ff", nc: "#9aadae" };
   const max = Math.floor((edge * 2 - 23) / 7.5);
   const full = id + " " + partNumber(part);
   const tag = full.length <= max ? full : max <= id.length + 2 ? id : full.slice(0, max - 1) + "…";

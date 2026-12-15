@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
+import { Id } from "./identity.js";
 import { traceBoard } from "./board.js";
 import { analyzeBench } from "./bench.js";
 import { drawingFile, readBoard, readDrawing } from "./portable.js";
@@ -19,10 +20,16 @@ const attempt = <A>(task: () => A) => Effect.try({
   catch: cause => cause instanceof Error ? cause : new Error(String(cause)),
 });
 
+const Step = Schema.Struct({
+  target: Id, count: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
+  contact: Schema.Literals(["clean", "bounce", "debounce"]),
+});
+
 const run = Effect.gen(function* () {
   const args = process.argv.slice(2);
   const mode = args[0]?.startsWith("--") ? args.shift() : undefined;
-  const probes = args.splice(0, mode === "--measure" ? 3 : mode === "--scope" || mode === "--compare" ? 2 : mode === "--logic" ? 1 : 0);
+  const probes = args.splice(0, mode === "--measure" || mode === "--step" ? 3 :
+    mode === "--scope" || mode === "--compare" ? 2 : mode === "--logic" ? 1 : 0);
   if (args.length > 1 || (mode && !args.length)) {
     return yield* Effect.fail(new Error("Expected one JSON argument or - for stdin."));
   }
@@ -30,7 +37,7 @@ const run = Effect.gen(function* () {
   if (input === undefined) return evaluate(defaults);
   if (mode === "--compare") return yield* attempt(() =>
     compareChips(checkLibrary(JSON.parse(input)), probes[0]!, probes[1]!));
-  if (mode === "--measure" || mode === "--scope" || mode === "--logic") return yield* attempt(() => {
+  if (mode === "--measure" || mode === "--scope" || mode === "--logic" || mode === "--step") return yield* attempt(() => {
     const value = JSON.parse(input);
     function schematic() {
       const drawing = readDrawing(value).data;
@@ -40,6 +47,15 @@ const run = Effect.gen(function* () {
     const { circuit, report, holes } = value?.kind === "board" || (value?.kind === undefined && Array.isArray(value?.boards))
       ? analyzeBench(readBoard(value).data) : schematic();
     if (mode === "--logic") return logicTrace(circuit, Number(probes[0]));
+    if (mode === "--step") {
+      const { target, count, contact } = Schema.decodeUnknownSync(Step)({
+        target: probes[0], count: Number(probes[1]), contact: probes[2],
+      });
+      return logicTrace(circuit, count * 20_000_000, {
+        target, presses: Array.from({ length: count }, (_, i) => 1_000_000 + i * 20_000_000),
+        bounce: contact !== "clean", debounce: contact === "debounce",
+      });
+    }
     if (mode === "--scope") {
       const dt = Number(probes[0]), steps = Number(probes[1]);
       return { dt, samples: simulate(circuit, dt, steps) };

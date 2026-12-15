@@ -15,11 +15,12 @@ import transistor from "../examples/switch.breaded.json?raw";
 import amplifier from "../examples/amplifier.breaded.json?raw";
 import nand from "../examples/nand.breaded.json?raw";
 import xor from "../examples/xor-comparison.breaded.json?raw";
+import timer from "../examples/timer.breaded.json?raw";
 
 const examples = [
   ["Charging capacitor", rc], ["Diode rectifier", rectifier], ["Transistor switch", transistor],
   ["Transistor amplifier", amplifier], ["74LS00 NAND indicator", nand], ["Compare two XOR chips", xor],
-  ["LED loop", led], ["Voltage divider", divider],
+  ["LED loop", led], ["Voltage divider", divider], ["555 clock & single step", timer],
 ] as const;
 
 type H = Html.H<Action>;
@@ -27,7 +28,13 @@ const labels = { source: "Supply", led: "LED", resistor: "Resistor", switch: "Sw
   diode: "Diode", npn: "NPN transistor", ic: "74LS00" };
 
 export function settings<M>(h: Html.H<M>, part: Device, toggle: M, set: (value: number) => M, configure: (p: Device) => M) {
-  if (part.kind === "ic" && part.chip !== "74LS00") {
+  if (part.kind === "ic" && part.chip === "NE555") return h.div.class("chip-info").children(
+    h.strong.children("555 timer · free-running clock"),
+    h.p.children("Ground pin 1. Wire pins 8 and 4 to 5 V. Pin 3 is the clock output."),
+    h.p.children("Join 2 and 6. Add one resistor from 8 to 7, another from 7 to 6 and a capacitor from 6 to ground. Leave 5 open."),
+    h.p.children("Edit either resistor to change the rhythm. Open the logic analyzer to try a single pulse."),
+  );
+  if (part.kind === "ic" && typeof part.chip !== "string") {
     const { name, model, pins } = part.chip;
     const power = pins.find(p => p.role === "power"), ground = pins.find(p => p.role === "ground");
     return h.div.class("chip-info").children(

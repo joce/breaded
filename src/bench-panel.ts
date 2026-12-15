@@ -17,7 +17,8 @@ export function benchHint(m: Workbench) {
   if (m.meter.picking) return "Click a hole for the " + m.meter.picking + " lead. Esc cancels.";
   if (!m.bench.boards.length) return "Add a breadboard to begin.";
   if (m.tool === "pan") return "Drag to pan. Press Esc to resume " + m.resume + ".";
-  if (m.tool === "ic") return (m.custom?.id ?? "74LS00") + " · Place pin 1 at the center gap. Use row e toward higher column numbers or f toward lower ones.";
+  if (m.tool === "ic") return (typeof m.custom === "string" ? m.custom : m.custom?.id ?? "74LS00") +
+    " · Place pin 1 at the center gap. Use row e toward higher column numbers or f toward lower ones.";
   if (m.tool === "move") return "Choose a new hole for " + m.selected +
     (m.bench.parts.some(p => p.part.id === m.selected && p.part.kind === "ic") ? ".1." : ".a.") + " The remaining leads move with it.";
   if (m.tool === "from" || m.tool === "to") return "Choose a free hole for this end of " + m.selected + ".";

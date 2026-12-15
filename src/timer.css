@@ -1,0 +1,36 @@
+.scope .logic-options label { min-width: 0 }
+.clock-tools, .clock-actions, .clock-mode, .clock-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.clock-tools { margin-bottom: 14px; gap: 10px 14px }
+.clock-tools > strong { font: 600 14px var(--mono); color: #185948 }
+.clock-mode { padding: 3px; border-radius: 10px; gap: 0; background: #e9f2ed }
+.scope .clock-mode button { border-color: transparent; background: transparent; min-height: 32px; padding: 5px 11px }
+.scope .clock-mode button[aria-pressed=true] { background: #fff; box-shadow: 0 1px 4px #183a372b; color: #145744 }
+.scope .clock-actions button[aria-pressed]::before {
+  content: "";
+  width: 9px; height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #9aafa4;
+}
+.scope .clock-actions button[aria-pressed=true] { background: #e1f5ea; border-color: #5fa58a; color: #135345 }
+.scope .clock-actions button[aria-pressed=true]::before { box-shadow: none; background: #137259 }
+.clock-history { display: grid; align-content: center; gap: 4px; font-size: 13px; color: #52665d }
+.clock-history strong { color: #184a3c; font-size: 15px }
+.clock-stats {
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #34514c;
+  font-size: 14px;
+}
+.clock-stats strong { color: #92f5d4; white-space: nowrap }
+@media (max-width: 550px) {
+  .clock-actions { display: grid; grid-template-columns: 1fr 1fr; flex: 1 0 100% }
+  .scope .clock-actions button { white-space: normal; padding-inline: 5px }
+}

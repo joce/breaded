@@ -1,7 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Definition, Device, pinsOf, sides } from "./circuit.js";
-import type { Chip } from "./library.js";
+import { ChipChoice, Device, pinsOf, sides } from "./circuit.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 import { Drawing, Point, blank, checkDrawing, path, remove, split, terminal } from "./drawing.js";
 
@@ -19,7 +18,7 @@ export const Sketch = Schema.Struct({
   past: Schema.Array(Drawing),
   future: Schema.Array(Drawing),
   tool: Tool,
-  custom: Schema.NullOr(Definition),
+  custom: Schema.NullOr(ChipChoice),
   selected: Schema.String,
   pending: Schema.NullOr(Pending),
   drag: Schema.NullOr(Drag),
@@ -33,7 +32,7 @@ export type Sketch = typeof Sketch.Type;
 export const Action = UiSchema.TaggedEnum({
   Meter: { meter: Meter }, Locate: { id: Schema.String },
   Tool: { tool: Tool },
-  PlaceChip: { chip: Definition },
+  PlaceChip: { chip: ChipChoice },
   Down: { point: Point, target: Schema.String, index: Schema.Int },
   Motion: { point: Point },
   Up: { point: Point },
@@ -100,7 +99,7 @@ function endpoint(m: Sketch, id: string, drawing = m.drawing): Sketch {
   return commit(m, { ...drawing, wires: [...drawing.wires, wire] }, wire.id);
 }
 
-export function newPart(drawing: Drawing, kind: Device["kind"], chip?: Chip | null): Device {
+export function newPart(drawing: Drawing, kind: Device["kind"], chip?: typeof ChipChoice.Type | null): Device {
   if (kind === "ic" && chip) return { kind, id: nextId(drawing, "U"), chip };
   return defaultDevice(kind, prefix => nextId(drawing, prefix));
 }

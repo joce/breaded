@@ -68,14 +68,17 @@ type H = Html.H<Action>;
 const tools: readonly [Tool, string][] = [
   ["select", "Select"], ["pan", "Pan"], ["source", "Supply"], ["switch", "Switch"],
   ["resistor", "Resistor"], ["capacitor", "Capacitor"], ["led", "LED"], ["diode", "Diode"], ["npn", "NPN"],
-  ["ic", "74LS00"], ["junction", "Junction"],
+  ["ic", "74LS00"], ["ic", "NE555"], ["junction", "Junction"],
 ];
 
 function toolbar(h: H, m: Sketch) {
   return h.div.class("toolstrip").attr("aria-label", "Schematic tools").children(
-    ...tools.map(([tool, name]) =>
-      h.button.attr("aria-pressed", m.tool === tool && !m.pending && !m.custom ? "true" : "false")
-        .on("click", Action.Tool({ tool })).children(paletteIcon(h, tool), name)),
+    ...tools.map(([tool, name]) => {
+      const active = m.tool === tool && !m.pending && (tool !== "ic" || (m.custom ?? "74LS00") === name);
+      return h.button.attr("aria-pressed", active ? "true" : "false")
+        .on("click", name === "NE555" ? Action.PlaceChip({ chip: name }) : Action.Tool({ tool }))
+        .children(paletteIcon(h, tool), name);
+    }),
   );
 }
 
@@ -85,7 +88,8 @@ function prompt(m: Sketch) {
   if (m.pending) return "From " + m.pending.from + " · Click to bend, finish at a pin or wire, or press Esc.";
   if (m.tool === "pan") return "Drag the canvas to pan. Press Esc to return to Select.";
   if (m.tool === "junction") return "Click a wire to split it. At a crossing, the dot joins both wires.";
-  if (m.tool === "ic" && m.custom) return "Click the grid to place " + m.custom.id + ". Esc cancels.";
+  if (m.tool === "ic" && m.custom) return "Click the grid to place " +
+    (typeof m.custom === "string" ? m.custom : m.custom.id) + ". Esc cancels.";
   if (m.tool !== "select") return "Click the grid to place a component. Press Esc to cancel.";
   if (m.drawing.wires.some(w => w.id === m.selected)) return "Drag a square to move a bend. Use Junction to branch a wire.";
   if (m.meter.open) return "Choose Red or Black on the multimeter, then click a pin or wire.";
