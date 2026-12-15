@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
-import { baseHole, type Color } from "./bench.js";
+import { baseHole, occupiedHoles, type Color } from "./bench.js";
+import { Analyzer, pinout } from "./logic-panel.js";
 import { sides } from "./circuit.js";
 import { type Analysis, colors } from "./bench-canvas.js";
 import { format, instruments, troubleshooting } from "./multimeter.js";
@@ -9,13 +10,15 @@ import { Scope } from "./scope.js";
 
 type H = Html.H<Act>;
 const names = { led: "LED", resistor: "Resistor", source: "Supply", switch: "Switch", capacitor: "Capacitor",
-  diode: "Diode", npn: "NPN transistor" };
+  diode: "Diode", npn: "NPN transistor", ic: "74LS00" };
 
 export function benchHint(m: Workbench) {
   if (m.meter.picking) return "Click a hole for the " + m.meter.picking + " lead. Esc cancels.";
   if (!m.bench.boards.length) return "Add a breadboard to begin.";
   if (m.tool === "pan") return "Drag to pan. Press Esc to resume " + m.resume + ".";
-  if (m.tool === "move") return "Choose the new hole for " + m.selected + ".a. The remaining leads move with it.";
+  if (m.tool === "ic") return "Place pin 1 at the center gap. Use row e toward higher column numbers or f toward lower ones.";
+  if (m.tool === "move") return "Choose a new hole for " + m.selected +
+    (m.bench.parts.some(p => p.part.id === m.selected && p.part.kind === "ic") ? ".1." : ".a.") + " The remaining leads move with it.";
   if (m.tool === "from" || m.tool === "to") return "Choose a free hole for this end of " + m.selected + ".";
   if (m.tool === "select") {
     if (m.bench.jumpers.some(w => w.id === m.selected)) return "Drag a square to reroute the jumper.";
@@ -44,6 +47,7 @@ function meter(h: H, m: Workbench, { report, holes, pins }: Analysis, probing: s
   const reference = source ? "Relative to " + source.id + ".b" : "No supply";
   const volts = (net: string) => {
     const v = reading?.volts[net];
+    if (v === undefined && Object.keys(pins).some(p => pins[p] === net && report.logic?.pins[p] === "X")) return "Unknown";
     return v !== undefined ? format(v) + " V" : reading ? "Floating" : "—";
   };
   if (probing && holes[probing]) {
@@ -61,6 +65,7 @@ function meter(h: H, m: Workbench, { report, holes, pins }: Analysis, probing: s
     );
   }
   if (!part) return null;
+  if (part.kind === "ic") return pinout(h, part, report, occupiedHoles(m.bench.parts.find(p => p.part.id === part.id)!));
   const current = reading?.amps[part.id];
   const supply = part.kind === "source";
   return h.section.class("meter").children(
@@ -86,7 +91,9 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
   const placing = m.tool !== "select" && m.tool !== "pan";
   return h.aside.class("inspector bench-panel").children(
     instruments(h, analysis.circuit, report, analysis.holes, m.meter, selected, meter => Act.Meter({ meter })),
-    analysis.circuit.parts.some(p => p.kind === "capacitor" || p.kind === "diode" || p.kind === "npn")
+    analysis.circuit.parts.some(p => p.kind === "ic")
+      ? Analyzer(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) })
+      : analysis.circuit.parts.some(p => p.kind === "capacitor" || p.kind === "diode" || p.kind === "npn")
       ? Scope(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) }) : null,
     h.details.class("first-loop").children(
       h.summary.children("Build First light"),
@@ -115,10 +122,12 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
     ) : null,
     mounted ? h.div.children(
       settings(h, mounted.part, Act.Toggle(), value => Act.Value({ value }), part => Act.Configure({ part })),
-      h.p.children(mounted.part.kind === "npn"
+      mounted.part.kind === "ic" ? null : h.p.children(mounted.part.kind === "npn"
         ? "Collector " + mounted.a + " · Base " + baseHole(mounted) + " · Emitter " + mounted.b
         : "a · " + mounted.a + "     b · " + mounted.b),
-      h.div.class("edit-actions").children(button("Move", Act.Tool({ tool: "move" })), button("Rotate", Act.Rotate()), button("Flip", Act.Flip())),
+      h.div.class("edit-actions").children(button("Move", Act.Tool({ tool: "move" })),
+        button(mounted.part.kind === "ic" ? "Rotate 180°" : "Rotate", Act.Rotate()),
+        mounted.part.kind === "ic" ? null : button("Flip", Act.Flip())),
     ) : null,
     wire || m.tool === "jumper" ? swatches(h, wire?.color ?? m.color) : null,
     wire ? h.div.children(

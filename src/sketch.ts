@@ -1,10 +1,10 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Device, pinsOf } from "./circuit.js";
+import { Device, pinsOf, sides } from "./circuit.js";
 import { Meter, clip, idleMeter } from "./measure.js";
-import { Drawing, Point, blank, checkDrawing, path, remove, split } from "./drawing.js";
+import { Drawing, Point, blank, checkDrawing, path, remove, split, terminal } from "./drawing.js";
 
-const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led", "capacitor", "diode", "npn"]);
+const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led", "capacitor", "diode", "npn", "ic"]);
 export type Tool = typeof Tool.Type;
 const Drag = Schema.Struct({ id: Schema.String, start: Point, position: Point, index: Schema.Int });
 const Pending = Schema.Struct({ from: Schema.String, bends: Schema.Array(Point) });
@@ -106,6 +106,7 @@ export function defaultDevice(kind: Device["kind"], name: (prefix: string) => st
     case "resistor": return { kind, id: name("R"), ohms: 330 };
     case "capacitor": return { kind, id: name("C"), farads: 0.0001, initial: 0 };
     case "diode": return { kind, id: name("D"), saturation: 1e-12, ideality: 1.5, limit: 0.02 };
+    case "ic": return { kind, id: name("U"), chip: "74LS00" };
     case "npn": return { kind, id: name("Q"), saturation: 1e-14, beta: 100, reverseBeta: 1, limit: 0.1 };
     case "led": return { kind, id: name("D"), drop: 2 };
     case "source": return { kind, id: name("V"), volts: 5 };
@@ -289,7 +290,8 @@ function change(m: Sketch, msg: Action): Sketch {
       return { ...m, zoom, offset: minus(msg.center, { x: diff.x * zoom / m.zoom, y: diff.y * zoom / m.zoom }) };
     }
     case "Fit": {
-      const points = [...d.symbols.map(s => s.at), ...d.junctions.map(j => j.at), ...d.wires.flatMap(w => w.bends)];
+      const points = [...d.symbols.flatMap(s => s.part.kind === "ic"
+        ? sides(s.part).map(pin => terminal(s, pin)) : [s.at]), ...d.junctions.map(j => j.at), ...d.wires.flatMap(w => w.bends)];
       if (!points.length) return { ...m, zoom: 1, offset: { x: 0, y: 0 } };
       const xs = points.map(p => p.x), ys = points.map(p => p.y);
       const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);

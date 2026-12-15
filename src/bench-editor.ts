@@ -67,7 +67,8 @@ function key(e: Html.KeyPayload) {
 type H = Html.H<Act>;
 const tools: readonly [Exclude<Tool, "move" | "from" | "to">, string][] = [
   ["select", "Select"], ["pan", "Pan"], ["source", "Supply"], ["switch", "Switch"],
-  ["resistor", "Resistor"], ["capacitor", "Capacitor"], ["led", "LED"], ["diode", "Diode"], ["npn", "NPN"], ["jumper", "Jumper"],
+  ["resistor", "Resistor"], ["capacitor", "Capacitor"], ["led", "LED"], ["diode", "Diode"], ["npn", "NPN"],
+  ["ic", "74LS00"], ["jumper", "Jumper"],
 ];
 
 function toolbar(h: H, m: Workbench) {

@@ -17,6 +17,10 @@ be at 100 ms.
 Use the [semiconductor exercises](docs/semiconductors.md) to compare a
 rectifier, a transistor switch and an amplifier with their ngspice results.
 
+Open the [NAND indicator](docs/logic.md) to see why a low output lights
+an LED. Place a 74LS00 across the breadboard gap and use the logic analyzer
+to see the nanoseconds between an input edge and its effect.
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run

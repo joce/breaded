@@ -9,8 +9,8 @@ export type Meter = typeof Meter.Type;
 export const idleMeter = (): Meter => ({ open: false, red: "", black: "", branch: "", picking: "" });
 
 export function defaultMeter(circuit: Circuit, selected: string): Meter {
-  const source = circuit.parts.find(p => p.kind === "source") ?? circuit.parts[0];
-  const branch = circuit.parts.find(p => p.id === selected) ?? circuit.parts.find(p => p.kind === "resistor") ?? source;
+  const source = circuit.parts.find(p => p.kind === "source") ?? circuit.parts.find(p => p.kind !== "ic");
+  const branch = circuit.parts.find(p => p.id === selected && p.kind !== "ic") ?? circuit.parts.find(p => p.kind === "resistor") ?? source;
   return { ...idleMeter(), open: true, red: source ? source.id + ".a" : "",
     black: source ? source.id + ".b" : "", branch: branch?.id ?? "" };
 }
@@ -28,6 +28,7 @@ export function measure(
   const reading = report.measurements;
   function potential(point: string) {
     const net = Object.hasOwn(circuit.connections, point) ? circuit.connections[point]
+      : report.logic && Object.hasOwn(report.logic.pins, point) ? "@" + point
       : Object.hasOwn(points, point) ? points[point] : undefined;
     if (!reading || net === undefined || !Object.hasOwn(reading.volts, net)) return null;
     return reading.volts[net] ?? null;

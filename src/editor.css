@@ -38,7 +38,7 @@
   background: #fffffff7; box-shadow: 0 3px 12px #1736270b; border: 1px solid #d5dfd8; border-radius: 12px;
 }
 .toolstrip, .zoom { pointer-events: auto; display: flex; padding: 5px; align-items: center }
-.toolstrip { align-self: center; gap: 3px }
+.toolstrip { align-self: center; gap: 3px; max-width: 100%; overflow-x: auto }
 .toolstrip button { flex-direction: column; padding: 7px 10px; min-width: 64px; gap: 4px; font-size: 12px }
 .toolstrip button[aria-pressed=true] { background: #203e37; color: #fff }
 .blank-paper { text-align: center; max-width: 360px; align-self: center; padding: 15px }

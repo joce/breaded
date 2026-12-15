@@ -69,6 +69,25 @@
 .multimeter .branch small { display: block; margin-top: 8px; color: #bcdecf; font-size: 12px }
 .inspector .multimeter output { font-size: 28px }
 .inspector .wiring-note button { margin: 6px 4px 0 0; white-space: normal; border: 1px solid #e4cc9c }
+.pinout {
+  background: #193933; border-radius: 12px; padding: 14px 12px;
+  color: #f5fff6; font: 13px var(--mono);
+}
+.pinout > small { color: #b8d7ca; font: 12px system-ui, sans-serif }
+.chip-grid { margin: 10px 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px 14px }
+.chip-grid > div { display: grid; grid-template-columns: 22px 1fr 23px; align-items: center }
+.chip-grid span:first-child { color: #b5cbc4 }
+.chip-grid small { grid-column: 1/-1; padding: 2px 0 4px; color: #c2ded3 }
+.chip-grid .bit { text-align: center; border-radius: 4px; font-weight: 650; line-height: 22px; background: #31534b }
+.bit.bit-1 { background: #9ff1cb; color: #0e3529 }
+.bit.bit-X { background: #ffcb82; color: #583110 }
+.bit.bit-Z { background: #d6dff0; color: #425271 }
+.logic-options { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 14px 0 8px }
+.logic-options select { margin-top: 6px }
+.logic-values { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 7px }
+.logic-values span:last-child { color: #ffbf68 }
+.logic-values strong { color: white }
+.scope-screen input[type=range] { padding: 0; accent-color: #76e5c6; cursor: pointer }
 @media (min-width: 570px) and (max-width: 780px) {
   .multimeter { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px }
   .multimeter > * { grid-column: 1 }
