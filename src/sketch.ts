@@ -1,10 +1,10 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import type { Device } from "./circuit.js";
+import { Device } from "./circuit.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 import { Drawing, Point, blank, checkDrawing, path, remove, split } from "./drawing.js";
 
-const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led"]);
+const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led", "capacitor"]);
 export type Tool = typeof Tool.Type;
 const Drag = Schema.Struct({ id: Schema.String, start: Point, position: Point, index: Schema.Int });
 const Pending = Schema.Struct({ from: Schema.String, bends: Schema.Array(Point) });
@@ -38,6 +38,7 @@ export const Action = UiSchema.TaggedEnum({
   Select: { id: Schema.String },
   Rotate: {}, Delete: {}, Clear: {}, Undo: {}, Redo: {}, Cancel: {},
   SetValue: { value: Schema.Finite },
+  Configure: { part: Device },
   Toggle: {},
   Pan: { delta: Point },
   Zoom: { delta: Schema.Finite, center: Point },
@@ -103,6 +104,7 @@ export function newPart(drawing: Drawing, kind: Device["kind"]): Device {
 export function defaultDevice(kind: Device["kind"], name: (prefix: string) => string): Device {
   switch (kind) {
     case "resistor": return { kind, id: name("R"), ohms: 330 };
+    case "capacitor": return { kind, id: name("C"), farads: 0.0001, initial: 0 };
     case "led": return { kind, id: name("D"), drop: 2 };
     case "source": return { kind, id: name("V"), volts: 5 };
     case "switch": return { kind, id: name("S"), closed: true };
@@ -256,13 +258,14 @@ function change(m: Sketch, msg: Action): Sketch {
     case "Delete": return selected ? commit(m, remove(d, selected), "") : idle;
     case "Clear": return commit({ ...m, meter: idleMeter() }, blank(), "");
     case "Load": {
-      try { return commit(m, checkDrawing(msg.drawing), ""); }
+      try { return commit({ ...m, meter: idleMeter() }, checkDrawing(msg.drawing), ""); }
       catch { return { ...m, notice: "Invalid schematic. Check component IDs and wire endpoints." }; }
     }
-    case "Rotate": case "SetValue": case "Toggle": {
+    case "Rotate": case "SetValue": case "Toggle": case "Configure": {
       if (!symbol) return m;
       const p = symbol.part;
       let part = p;
+      if (msg._tag === "Configure" && msg.part.id === p.id && msg.part.kind === p.kind) part = msg.part;
       let turn = symbol.turn;
       if (msg._tag === "Rotate") turn = (turn + 1) % 4;
       if (msg._tag === "Toggle" && p.kind === "switch") part = { ...p, closed: !p.closed };

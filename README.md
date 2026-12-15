@@ -9,6 +9,11 @@ Follow [Measuring a DC circuit](docs/dc.md) to try the multimeter in either
 editor. Import the LED loop and voltage divider, predict their readings,
 then swap the leads or open a switch. The command line accepts the same files.
 
+To [watch a capacitor charge](docs/rc.md), open **Draw circuit** and
+expand **Try a charging capacitor**. Load the example, open the oscilloscope
+and run one sweep. Change the resistance and predict where the curve will
+be at 100 ms.
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run

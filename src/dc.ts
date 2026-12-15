@@ -1,7 +1,8 @@
 /** Terminals are net names. Positive current flows from a to b. All units are SI. */
 export type Part = { id: string; a: string; b: string } & (
-  | { kind: "source"; volts: number }
+  | { kind: "source"; volts: number; pulse?: { low: number; period: number; duty: number } }
   | { kind: "resistor"; ohms: number }
+  | { kind: "capacitor"; farads: number; initial: number }
   | { kind: "switch"; closed: boolean }
   | { kind: "led"; drop: number }
 );
@@ -22,8 +23,7 @@ export type Warning =
   | { code: "Floating"; net: string; message: string }
   | { code: "Overcurrent"; part: string; message: string };
 
-/** One ideal DC source (b is ground), switches, resistors and at most one LED. */
-export function solve(parts: readonly Part[], report?: (warning: Warning) => void): Reading {
+export function validateParts(parts: readonly Part[]) {
   const ids = new Set<string>();
   const nets = new Set<string>();
   let source: (Part & { kind: "source" }) | undefined;
@@ -38,9 +38,21 @@ export function solve(parts: readonly Part[], report?: (warning: Warning) => voi
     nets.add(part.b);
     switch (part.kind) {
       case "source":
-        if (source) throw new Error("Only one DC source is supported.");
+        if (source) throw new Error("Only one voltage source is supported.");
         if (!Number.isFinite(part.volts)) throw new Error("Source voltage must be finite.");
+        if (part.pulse !== undefined) {
+          const pulse = part.pulse;
+          if (!pulse || !Number.isFinite(pulse.low) || !Number.isFinite(pulse.period) || pulse.period <= 0 ||
+              !Number.isFinite(pulse.duty) || pulse.duty <= 0 || pulse.duty >= 1) {
+            throw new Error(`${part.id} needs a finite low voltage, positive period and duty strictly between 0 and 1.`);
+          }
+        }
         source = part;
+        break;
+      case "capacitor":
+        if (!Number.isFinite(part.farads) || part.farads <= 0 || !Number.isFinite(part.initial)) {
+          throw new Error(`${part.id} needs positive, finite capacitance and a finite initial voltage.`);
+        }
         break;
       case "resistor":
         if (!Number.isFinite(part.ohms) || part.ohms <= 0) {
@@ -61,12 +73,18 @@ export function solve(parts: readonly Part[], report?: (warning: Warning) => voi
         throw new Error("Unknown component kind.");
     }
   }
-  if (!source) throw new Error("A DC source is required.");
+  if (!source) throw new Error("A voltage source is required.");
+  return { source, led, nets };
+}
+
+/** DC holds the supply high and treats capacitors as open circuits. */
+export function solve(parts: readonly Part[], report?: (warning: Warning) => void): Reading {
+  const { source, led, nets } = validateParts(parts);
 
   // Test the open-circuit voltage first. A conducting LED clamps its terminals
   // to the forward drop. A floating terminal cannot sustain a DC current.
-  const base = parts.filter((p) => p.kind !== "led" && (p.kind !== "switch" || p.closed));
-  let result = analyze(base, source.b);
+  const base = parts.filter(p => p.kind !== "capacitor" && p.kind !== "led" && (p.kind !== "switch" || p.closed));
+  let result = prepare(base, source.b, 0)(source.volts);
   const warnings: string[] = [];
   function warn(issue: Warning) {
     warnings.push(issue.message);
@@ -79,7 +97,7 @@ export function solve(parts: readonly Part[], report?: (warning: Warning) => voi
     // another ideal voltage constraint in parallel with the supply.
     const tolerance = 32 * Number.EPSILON * Math.max(Math.abs(a ?? 0), Math.abs(b ?? 0), led.drop);
     if (a !== undefined && b !== undefined && a - b - led.drop > tolerance) {
-      result = analyze([...base, led], source.b);
+      result = prepare([...base, led], source.b, 0)(source.volts);
       // Allow a picoamp of roundoff at the exact rated current.
       if (result.amps.get(led.id)! > 0.02 + 1e-12) {
         warn({ code: "Overcurrent", part: led.id, message: `${led.id} overcurrent: above the example LED's 20 mA limit.` });
@@ -96,9 +114,10 @@ export function solve(parts: readonly Part[], report?: (warning: Warning) => voi
   };
 }
 
-function analyze(branches: readonly Part[], ground: string) {
-  // Only the source-connected island has a reference voltage. The remaining
-  // passive islands carry no driven current. Never tie them to ground.
+/** Compile the conducting branches once. Only the right-hand side changes between steps. */
+export function prepare(branches: readonly Part[], ground: string, dt: number) {
+  // Only the source-connected island has a reference voltage. DC reports
+  // omitted nets as floating. Transient mode rejects them.
   const neighbors = new Map<string, string[]>();
   function link(a: string, b: string) {
     if (!neighbors.has(a)) neighbors.set(a, []);
@@ -116,11 +135,10 @@ function analyze(branches: readonly Part[], ground: string) {
   nodes.delete(ground);
   const index = new Map([...nodes].map((net, i) => [net, i]));
 
-  // Modified nodal analysis. The first unknowns are node voltages. Each ideal
-  // voltage constraint (including a closed switch) adds a branch current and
-  // a row prescribing the voltage across its terminals.
+  // Modified nodal analysis. The first unknowns are node voltages. Each
+  // voltage constraint or capacitor adds a branch current and an equation.
   const size = nodes.size + active.filter((p) => p.kind !== "resistor").length;
-  const rows = Array.from({ length: size }, () => new Float64Array(size + 1));
+  const rows = Array.from({ length: size }, () => new Float64Array(size));
   const currentIndex = new Map<string, number>();
   // Cycles of ideal voltage constraints give inconsistent voltages or
   // indeterminate currents. Detect them before numerical roundoff can mask one.
@@ -142,38 +160,56 @@ function analyze(branches: readonly Part[], ground: string) {
       add(a, b, -g);
       add(b, a, -g);
     } else {
-      const from = root(p.a);
-      const to = root(p.b);
-      if (from === to) {
-        throw new IdealLoop(p.id);
-      }
-      parent.set(from, to);
       const i = nodes.size + currentIndex.size;
       currentIndex.set(p.id, i);
+      // Backward Euler gives Vab - (dt/C) I = previous Vab. At an
+      // instantaneous sample (dt = 0), capacitor voltage is prescribed.
+      if (p.kind === "capacitor" && dt > 0) {
+        add(i, i, -dt / p.farads);
+      } else {
+        const from = root(p.a);
+        const to = root(p.b);
+        if (from === to) {
+          if (p.kind === "capacitor") {
+            throw new Error(`Ideal voltage loop at ${p.id}. Add a resistor in series with the capacitor.`);
+          }
+          throw new IdealLoop(p.id);
+        }
+        parent.set(from, to);
+      }
       add(a, i, 1);
       add(b, i, -1);
       add(i, a, 1);
       add(i, b, -1);
-      rows[i]![size] = p.kind === "source" ? p.volts : p.kind === "led" ? p.drop : 0;
     }
   }
-  const x = eliminate(rows);
-  const volts = new Map([[ground, 0]]);
-  for (const [net, i] of index) volts.set(net, x[i]!);
-  const amps = new Map<string, number>();
-  for (const p of active) {
-    const current = p.kind === "resistor"
-      ? (volts.get(p.a)! - volts.get(p.b)!) / p.ohms
-      : x[currentIndex.get(p.id)!]!;
-    if (!Number.isFinite(current)) throw new Error("Current outside numerical range.");
-    amps.set(p.id, current);
-  }
-  return { volts, amps };
+  const evaluate = factor(rows);
+  return (supply: number, previous?: Readonly<Record<string, number>>) => {
+    const rhs = new Float64Array(size);
+    for (const p of active) {
+      if (p.kind === "resistor" || p.kind === "switch") continue;
+      rhs[currentIndex.get(p.id)!] = p.kind === "source" ? supply
+        : p.kind === "led" ? p.drop : previous ? previous[p.id]! : p.initial;
+    }
+    const x = evaluate(rhs);
+    const volts = new Map([[ground, 0]]);
+    for (const [net, i] of index) volts.set(net, x[i]!);
+    const amps = new Map<string, number>();
+    for (const p of active) {
+      const current = p.kind === "resistor"
+        ? (volts.get(p.a)! - volts.get(p.b)!) / p.ohms
+        : x[currentIndex.get(p.id)!]!;
+      if (!Number.isFinite(current)) throw new Error("Current outside numerical range.");
+      amps.set(p.id, current);
+    }
+    return { volts, amps };
+  };
 }
 
-/** Solve a small dense augmented matrix in place using partial pivoting. */
-function eliminate(rows: Float64Array[]) {
+/** In-place LU factorization with partial pivoting for a small dense matrix. */
+function factor(rows: Float64Array[]) {
   const n = rows.length;
+  const order = rows.map((_, i) => i);
   for (let col = 0; col < n; col++) {
     let pivot = col;
     for (let i = col + 1; i < n; i++) {
@@ -185,21 +221,30 @@ function eliminate(rows: Float64Array[]) {
     }
     rows[pivot] = rows[col]!;
     rows[col] = top;
+    [order[pivot], order[col]] = [order[col]!, order[pivot]!];
     for (let i = col + 1; i < n; i++) {
       const row = rows[i]!;
-      const factor = row[col]! / top[col]!;
-      if (factor === 0) continue;
-      for (let j = col + 1; j <= n; j++) row[j] = row[j]! - factor * top[j]!;
+      const multiplier = row[col]! / top[col]!;
+      row[col] = multiplier;
+      if (multiplier === 0) continue;
+      for (let j = col + 1; j < n; j++) row[j] = row[j]! - multiplier * top[j]!;
     }
   }
-  const x = new Float64Array(n);
-  for (let i = n - 1; i >= 0; i--) {
-    const row = rows[i]!;
-    let value = row[n]!;
-    for (let j = i + 1; j < n; j++) value -= row[j]! * x[j]!;
-    const answer = value / row[i]!;
-    if (!Number.isFinite(answer)) throw new Error("Solution outside numerical range.");
-    x[i] = answer === 0 ? 0 : answer;
-  }
-  return x;
+  return (rhs: Float64Array) => {
+    const x = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      let value = rhs[order[i]!]!;
+      for (let j = 0; j < i; j++) value -= rows[i]![j]! * x[j]!;
+      x[i] = value;
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const row = rows[i]!;
+      let value = x[i]!;
+      for (let j = i + 1; j < n; j++) value -= row[j]! * x[j]!;
+      const answer = value / row[i]!;
+      if (!Number.isFinite(answer)) throw new Error("Solution outside numerical range.");
+      x[i] = answer === 0 ? 0 : answer;
+    }
+    return x;
+  };
 }
