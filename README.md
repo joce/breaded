@@ -23,7 +23,9 @@ or square wave on the scope. **RLC resonance** is available in both editors.
 
 Open the [NAND indicator](docs/logic.md) to see why a low output lights
 an LED. Place a 74LS00 across the breadboard gap and use the logic analyzer
-to see the nanoseconds between an input edge and its effect.
+to see the nanoseconds between an input edge and its effect. For one
+signal, follow the red multimeter lead with the
+[logic probe](docs/logic.md#read-one-signal).
 
 Build a [custom counter and passive filter](docs/models.md) in the IC
 library. Drive the counter from a voltage divider, trace its reset and

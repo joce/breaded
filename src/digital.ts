@@ -25,7 +25,7 @@ export type LogicFrame = {
 type Supply = Extract<Device, { kind: "source" }> & { a: string; b: string };
 // Roundoff in a divider at exactly 0.8 V or 2 V can move the last bit.
 const margin = 32 * Number.EPSILON;
-const ttl = (v: number): Level => v <= 0.8 + margin ? "0" : v >= 2 - margin ? "1" : "X";
+export const ttl = (v: number): Level => v <= 0.8 + margin ? "0" : v >= 2 - margin ? "1" : "X";
 
 function gatesFor(part: IC, net: (pin: string) => string): Gate[] {
   const pin = (n: number) => part.id + "." + n;
@@ -73,7 +73,7 @@ export function wiring({ parts, connections }: Circuit) {
       a: connections[left] ?? "@" + left, b: connections[right] ?? "@" + right });
     parent.set(a < b ? b : a, a < b ? a : b);
   }
-  return { net, links };
+  return { net, root, links };
 }
 
 function compile(circuit: Circuit) {

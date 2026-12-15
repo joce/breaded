@@ -28,6 +28,44 @@ drives pin 3. Select U1 for the pinout. The meter holds V2 high.
    **100 ns** pulls the output low at **110 ns**. Change the time span,
    move the cursor or select another gate to compare signals.
 
+## Read one signal
+
+Open **Multimeter** in either editor. The logic probe follows **Red (+)**
+and always uses the circuit return as its reference. Try this with the
+NAND indicator and S1 open.
+
+1. Set red to U1.3 or W5 in the schematic, or B1.d14 on the board.
+   Set black to V1.b. Expect **0 · Low** and 0.35 V.
+2. Move black to V1.a. The meter reads −4.65 V. The logic probe still
+   reads low because the voltage relative to V1.b hasn't changed.
+3. Close S1. The output is now **1 · High** at 3.40 V relative to V1.b,
+   even though the meter reads −1.60 V. Move black back to V1.b.
+
+The probe reads the resolved signal at the contact. Display segment
+traces show the driver before the series resistor. Touch the other side
+to see how the voltage changes across that resistor. A **Z** on
+the connection means it floats. **X** means its level is unknown.
+An individual output can release a bus while another device drives it.
+Try **8-bit register and bus** and select Bus.2 with the red lead. The
+pin reads low and its own drive is Z. The probe follows the current
+instruction on the 8-bit computer board. Use the analyzer for edge timing.
+
+Without a digital pin, the probe estimates what a TTL input would read
+from the DC voltage. At or below 0.8 V it reads low. At or above 2 V it
+reads high. The range in between is uncertain. This estimate says nothing
+about the voltage a real part can withstand. A missing lead or failed
+calculation shows **Unavailable**.
+
+The same reading is available from a saved project after building.
+
+```powershell
+Get-Content -Raw examples/nand.breaded.json | node dist/cli.js --probe W5 -
+Get-Content -Raw examples/bus-board.breaded.json | node dist/cli.js --probe Bus.2 -
+```
+
+The JSON includes the point, reference, voltage, resolved level and basis.
+The drive field applies only to a selected tri-state pin.
+
 ## Find a missing jumper
 
 In the example board, remove W3. The strip under U1.1 loses its driver.

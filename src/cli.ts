@@ -10,7 +10,8 @@ import { edit, emptyCircuit, inspect } from "./circuit.js";
 import { compileDrawing, nets } from "./drawing.js";
 import { wireReadings } from "./wire-readings.js";
 import { defaults, evaluate, parseProject } from "./lesson.js";
-import { measure } from "./measure.js";
+import { measure, referenceSupply } from "./measure.js";
+import { probe } from "./probe.js";
 import { advice } from "./advice.js";
 import { simulate } from "./transient.js";
 import { frequencyResponse } from "./ac.js";
@@ -39,7 +40,8 @@ const run = Effect.gen(function* () {
   const probes = args.splice(0, mode === "--ac" ? 4 : mode === "--measure" || mode === "--step" || mode === "--capture" ? 3 :
     mode === "--memory" ? Math.min(3, args.length - 1) :
     mode === "--clock" ? (args.length === 3 ? 2 : 1) :
-    mode === "--scope" || mode === "--compare" ? 2 : mode === "--logic" || mode === "--computer" ? 1 : 0);
+    mode === "--scope" || mode === "--compare" ? 2 :
+    mode === "--logic" || mode === "--computer" || mode === "--probe" ? 1 : 0);
   if (args.length > 1 || (mode && !args.length)) {
     return yield* Effect.fail(new Error("Expected one JSON argument or - for stdin."));
   }
@@ -71,7 +73,7 @@ const run = Effect.gen(function* () {
   if (mode === "--compare") return yield* attempt(() =>
     compareChips(checkLibrary(JSON.parse(input)), probes[0]!, probes[1]!));
   if (mode === "--measure" || mode === "--ac" || mode === "--scope" || mode === "--logic" || mode === "--step" ||
-      mode === "--capture" || mode === "--computer") return yield* attempt(() => {
+      mode === "--capture" || mode === "--computer" || mode === "--probe") return yield* attempt(() => {
     const value = JSON.parse(input);
     function schematic() {
       const drawing = readDrawing(value).data;
@@ -84,6 +86,7 @@ const run = Effect.gen(function* () {
       const number = Schema.decodeUnknownSync(Schema.NumberFromString);
       return frequencyResponse(circuit, probes[0]!, number(probes[1]), number(probes[2]), number(probes[3]));
     }
+    if (mode === "--probe") return probe(circuit, report, probes[0]!, holes);
     if (mode === "--logic") return logicTrace(circuit, Number(probes[0]));
     if (mode === "--computer") return computerTrace(circuit, Schema.decodeUnknownSync(Ticks)(probes[0]));
     if (mode === "--capture") {
@@ -121,7 +124,7 @@ const run = Effect.gen(function* () {
     const report = inspect(circuit);
     const names = nets(drawing);
     if (mode === "--schematic") return { circuit, nets: names, ...report };
-    const source = circuit.parts.find(p => p.kind === "source");
+    const source = referenceSupply(circuit, report);
     return { reference: source ? source.id + ".b" : null, wires: wireReadings(drawing, report, names),
       diagnostics: report.diagnostics };
   });

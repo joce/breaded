@@ -20,6 +20,33 @@ export function clip(meter: Meter, id: string): Meter {
   return meter.picking ? { ...meter, [meter.picking]: id, picking: "" } : meter;
 }
 
+/** The digital solver skips supplies with missing connections. */
+export function referenceSupply({ parts, connections }: Circuit, report: Report) {
+  return parts.find(p => p.kind === "source" &&
+    (!report.logic || (connections[p.id + ".a"] && connections[p.id + ".b"])));
+}
+
+/** Both instruments can touch a pin directly, or through a wire or hole.
+ * A stub on an otherwise isolated IC pin keeps the solver's private net. */
+export function pointNet(
+  circuit: Circuit, report: Report, point: string, points: Readonly<Record<string, string>>,
+) {
+  const own = (record: object | undefined, id: string) => !!record && Object.hasOwn(record, id);
+  const name = own(points, point) ? points[point]! : point;
+  if (own(circuit.connections, point)) return circuit.connections[point];
+  if (!own(circuit.connections, name) &&
+    (own(report.logic?.pins, name) || own(report.measurements?.volts, "@" + name))) return "@" + name;
+  return own(points, point) ? name : undefined;
+}
+
+export function voltageAt(report: Report, net: string | undefined) {
+  const values = report.measurements?.volts;
+  if (net === undefined || !values) return null;
+  const v = Object.hasOwn(values, net) ? values[net] :
+    Object.hasOwn(report.logic?.pins ?? {}, net) ? values["@" + net] : undefined;
+  return v !== undefined && Number.isFinite(v) ? v : null;
+}
+
 /** Volts are red minus black. Branch current enters a. Positive watts are absorbed.
  * A floating terminal has no voltage reading even when the branch current is zero. */
 export function measure(
@@ -28,13 +55,7 @@ export function measure(
 ) {
   circuit = expandNetworks(circuit);
   const reading = report.measurements;
-  function potential(point: string) {
-    const net = Object.hasOwn(circuit.connections, point) ? circuit.connections[point]
-      : reading && Object.hasOwn(reading.volts, "@" + point) ? "@" + point
-      : Object.hasOwn(points, point) ? points[point] : undefined;
-    if (!reading || net === undefined || !Object.hasOwn(reading.volts, net)) return null;
-    return reading.volts[net] ?? null;
-  }
+  const potential = (point: string) => voltageAt(report, pointNet(circuit, report, point, points));
   function difference(positive: string, negative: string) {
     const a = potential(positive), b = potential(negative);
     return a === null || b === null || !Number.isFinite(a - b) ? null : a - b;
