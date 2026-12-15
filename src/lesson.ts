@@ -1,5 +1,8 @@
 import * as Schema from "effect/Schema";
-import { solve, type Part } from "./dc.js";
+import { solve } from "./dc.js";
+import { netlist } from "./circuit.js";
+import { buildLesson } from "./first-light.js";
+export { forwardDrop } from "./first-light.js";
 
 // This schema identifies a saved First light experiment, not an arbitrary netlist.
 export const Project = Schema.Struct({
@@ -19,16 +22,8 @@ export function parseProject(text: string): Project {
   return Schema.decodeUnknownSync(Project)(JSON.parse(text), { onExcessProperty: "error" });
 }
 
-export const forwardDrop = 2;
-
 export function evaluate(project: Project) {
-  const { volts, ohms, closed, reversed } = project;
-  const parts: Part[] = [
-    { kind: "source", id: "V1", a: "p", b: "0", volts },
-    { kind: "switch", id: "S1", a: "p", b: "s", closed },
-    { kind: "resistor", id: "R1", a: "s", b: "a", ohms },
-    { kind: "led", id: "D1", a: reversed ? "0" : "a", b: reversed ? "a" : "0", drop: forwardDrop },
-  ];
+  const parts = netlist(buildLesson(project));
   const result = solve(parts);
   return { project, parts, ...result, lit: result.amps.D1! > 0 };
 }

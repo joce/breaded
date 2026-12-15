@@ -1,0 +1,147 @@
+import { Data, Effect, Schema } from "effect";
+import { solve, type Part, type Reading } from "./dc.js";
+import { Id } from "./identity.js";
+
+// Pin names never change when a symbol moves or a package turns around.
+const Pin = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]{0,63}\.[ab]$/));
+const Net = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_+.\-]{0,95}$/));
+const Positive = Schema.Finite.check(Schema.isGreaterThan(0));
+
+export const Device = Schema.Union([
+  Schema.Struct({ id: Id, kind: Schema.Literal("source"), volts: Schema.Finite }),
+  Schema.Struct({ id: Id, kind: Schema.Literal("resistor"), ohms: Positive }),
+  Schema.Struct({ id: Id, kind: Schema.Literal("switch"), closed: Schema.Boolean }),
+  Schema.Struct({ id: Id, kind: Schema.Literal("led"), drop: Positive }),
+]);
+export type Device = typeof Device.Type;
+
+export const Edit = Schema.TaggedUnion({
+  Place: { part: Device },
+  Configure: { part: Device },
+  Wire: { pin: Pin, net: Net },
+  Disconnect: { pin: Pin },
+  Remove: { id: Id },
+  Select: { id: Schema.NullOr(Id) },
+});
+export type Edit = typeof Edit.Type;
+export interface Circuit {
+  readonly parts: readonly Device[];
+  readonly connections: Readonly<Record<string, string>>;
+  readonly selection: string | null;
+}
+
+export const emptyCircuit = (): Circuit => ({ parts: [], connections: {}, selection: null });
+
+export class EditError extends Data.TaggedError("EditError")<{ message: string }> {}
+const decode = Schema.decodeUnknownSync(Schema.Array(Edit));
+
+/** A failing command discards the entire draft, including any selection change. */
+export function edit(circuit: Circuit, input: unknown) {
+  return Effect.try({
+    try: () => {
+      const commands = decode(input, { onExcessProperty: "error" });
+      return applyCommands(circuit, commands);
+    },
+    catch: cause => new EditError({ message: cause instanceof Error ? cause.message : String(cause) }),
+  });
+}
+
+function applyCommands(circuit: Circuit, commands: readonly Edit[]): Circuit {
+  const parts = new Map(circuit.parts.map(p => [p.id, p]));
+  const connections = { ...circuit.connections };
+  let selection = circuit.selection;
+  function requirePart(id: string) {
+    const part = parts.get(id);
+    if (!part) throw new Error("Unknown component " + id);
+    return part;
+  }
+  for (const command of commands) {
+    switch (command._tag) {
+      case "Place":
+        if (parts.has(command.part.id)) throw new Error("Duplicate component " + command.part.id);
+        parts.set(command.part.id, { ...command.part });
+        break;
+      case "Configure":
+        if (requirePart(command.part.id).kind !== command.part.kind) {
+          throw new Error("Cannot change component type for " + command.part.id);
+        }
+        parts.set(command.part.id, { ...command.part });
+        break;
+      case "Wire":
+      case "Disconnect": {
+        const { pin } = command;
+        requirePart(pin.slice(0, -2));
+        if (command._tag === "Wire") {
+          if (Object.hasOwn(connections, pin)) throw new Error(pin + " is already connected.");
+          connections[pin] = command.net;
+        } else {
+          if (!Object.hasOwn(connections, pin)) throw new Error(pin + " is already disconnected.");
+          delete connections[pin];
+        }
+        break;
+      }
+      case "Remove":
+        requirePart(command.id);
+        parts.delete(command.id);
+        delete connections[command.id + ".a"];
+        delete connections[command.id + ".b"];
+        if (selection === command.id) selection = null;
+        break;
+      case "Select":
+        if (command.id !== null) requirePart(command.id);
+        selection = command.id;
+        break;
+    }
+  }
+  return { parts: [...parts.values()], connections, selection };
+}
+
+export type Diagnostic = {
+  code: "MissingPin" | "MissingSupply" | "Unsupported" | "SolverError" | "Floating" | "Overcurrent";
+  message: string;
+  pin?: string;
+  net?: string;
+  part?: string;
+};
+
+export interface Report {
+  selection: string | null;
+  measurements: Reading | null;
+  diagnostics: Diagnostic[];
+}
+
+export function netlist({ parts, connections }: Circuit): Part[] {
+  return parts.map(part => {
+    const a = connections[part.id + ".a"];
+    const b = connections[part.id + ".b"];
+    if (!a || !b) throw new Error("Unconnected pin on " + part.id);
+    return { ...part, a, b };
+  });
+}
+
+/** Incomplete work is a valid document. Never reuse stale readings after a broken edit. */
+export function inspect(circuit: Circuit): Report {
+  const { parts, connections, selection } = circuit;
+  const diagnostics: Diagnostic[] = [];
+  let measurements: Reading | null = null;
+  const supplies = parts.filter(p => p.kind === "source");
+  const leds = parts.filter(p => p.kind === "led");
+  if (!supplies.length) diagnostics.push({ code: "MissingSupply", message: "Add a DC supply." });
+  // The current solver allocates a dense matrix. Bound it independently of the editor.
+  if (parts.length > 128 || supplies.length > 1 || leds.length > 1) {
+    diagnostics.push({ code: "Unsupported", message: "DC mode supports 128 parts, one supply and at most one LED." });
+  }
+  for (const part of parts) {
+    for (const pin of [part.id + ".a", part.id + ".b"]) {
+      if (!connections[pin]) diagnostics.push({ code: "MissingPin", pin, part: part.id, message: "Connect " + pin + "." });
+    }
+  }
+  if (diagnostics.length === 0) {
+    try {
+      measurements = solve(netlist(circuit), issue => diagnostics.push(issue));
+    } catch (error) {
+      diagnostics.push({ code: "SolverError", message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { selection, measurements, diagnostics };
+}

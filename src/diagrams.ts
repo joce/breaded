@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
 import type { Experiment } from "./lesson.js";
 import { Message } from "./messages.js";
+import { holeNets } from "./first-light.js";
 
 type H = Html.H<Message>;
 const series = (count: number) => Array.from({ length: count }, (_, i) => i);
@@ -47,12 +48,13 @@ function resistor(h: H, ohms: number) {
   );
 }
 
+const rows = [188, 208, 228, 248, 268, 316, 336, 356, 376, 396];
+
 function socketField(h: H) {
   const { box, label, line } = draw(h);
   // The five contacts in a column are linked on each side of the trench.
   // Each supply rail is continuous, even between groups of five holes.
   const socket = (x: number, y: number) => h.use.attrs({ href: "#hole", x: String(x), y: String(y) });
-  const rows = [188, 208, 228, 248, 268, 316, 336, 356, 376, 396];
   return h.g.children(
     box(70, 99, 680, 386, "#c3c5bf", 13).class("shadow"),
     box(70, 94, 680, 386, "#fdfbf5", 12).attrs({ stroke: "#c7c8c0", "stroke-width": "1.5" }),
@@ -74,13 +76,22 @@ function socketField(h: H) {
   );
 }
 
-export function breadboard(h: H, reading: Experiment, guide: boolean) {
+// Map the board model's hole addresses to this drawing's grid once.
+const contacts = Object.keys(holeNets(false)).map(hole => {
+  const [, row, column] = /^B1\.([a-z+-]+)(\d+)$/.exec(hole)!;
+  const rails: Record<string, number> = { "top+": 126, "top-": 146, "bottom+": 438, "bottom-": 458 };
+  return { hole, x: 100 + 20 * Number(column), y: rails[row!] ?? rows["jihgfedcba".indexOf(row!)]! };
+});
+
+export function breadboard(h: H, reading: Experiment, guide: boolean, selected: string | null) {
   const { project: p, lit, amps } = reading;
   const { line, dot, label, box, action } = draw(h);
   const red = "#db443b";
   const dark = "#303a45";
   const green = "#078769";
   const blue = "#397dd7";
+  const nets = holeNets(p.reversed);
+  const colors: Record<string, string> = { "0": dark, a: blue, p: red, s: green };
   const wire = (d: string, color: string) => h.g.class("wire").children(
     line(d, "#0002", 12), line(d, color, 9),
     line(d, "#ffffff55", 2).attr("transform", "translate(-1 -2)"),
@@ -102,10 +113,11 @@ export function breadboard(h: H, reading: Experiment, guide: boolean) {
       ),
     ),
     socketField(h),
-    guide ? h.g.attr("opacity", "0.32").children(
-      box(111, 118, 578, 16, red, 8), box(111, 138, 578, 16, dark, 8),
-      ...[[240, red], [280, green], [440, blue], [560, blue], [600, dark]].map(([x, color]) => box(Number(x) - 8, 180, 16, 96, String(color), 8)),
-      box(272, 308, 16, 96, green, 8), box(432, 308, 16, 96, blue, 8),
+    guide ? h.g.attr("opacity", "0.36").children(
+      ...contacts.flatMap(({ hole, x, y }) => {
+        const color = colors[nets[hole]!];
+        return color ? [box(x - 10, y - 10, 20, 20, color, 5)] : [];
+      }),
     ) : null,
     wire("M140 66V146", dark), wire("M200 66V126", red),
     h.g.class("part").children(
@@ -123,6 +135,11 @@ export function breadboard(h: H, reading: Experiment, guide: boolean) {
     wire("M440 208H560", blue),
     wire("M600 188V146", dark),
     resistor(h, p.ohms),
+    // Part controls above this layer keep their click handlers during probing.
+    selected ? h.g.class("probes").children(
+      ...contacts.map(({ hole, x, y }) => box(x - 10, y - 10, 20, 20, "transparent")
+        .attr("data-hole", hole).on("click", Message.Probe({ hole }))),
+    ) : null,
     action("Toggle slide switch", Message.ToggleSwitch()).children(
       box(219, 220, 82, 45, "#777f7c", 5).class("part"),
       box(219, 220, 82, 41, "#393f41", 5),
@@ -143,6 +160,12 @@ export function breadboard(h: H, reading: Experiment, guide: boolean) {
     tag(212, p.closed ? "S1  ON" : "S1  OFF", 82),
     tag(360, "R1  " + p.ohms + " Ω", 110),
     tag(580, "D1", 46),
+    selected ? h.g.attr("pointer-events", "none").children(
+      ...contacts.filter(({ hole }) => nets[hole] === nets[selected]).map(({ hole, x, y }) =>
+        hole === selected
+          ? dot(x, y, 7, "#fff").attrs({ stroke: "#452500", "stroke-width": "3" })
+          : dot(x, y, 8, "#ffed8355").attrs({ stroke: "#ea9707", "stroke-width": "3" })),
+    ) : null,
   );
 }
 

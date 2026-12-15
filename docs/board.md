@@ -1,0 +1,66 @@
+# Tracing a breadboard
+
+The holes in `B1.a7` through `B1.e7` share a metal strip. A probe in any
+one of them reads the same voltage. The strip ends at the center gap.
+`B1.f7` belongs to a separate strip that extends through `B1.j7`.
+The next column has its own two strips.
+
+Each board has 30 columns and four power rails named `top+`, `top-`,
+`bottom+` and `bottom-`. Each rail has 25 contacts at columns 1–5, 7–11,
+13–17, 19–23 and 25–29. A gap in this pattern leaves the metal underneath
+intact. On a board with `split: true`, each rail has an electrical break
+between columns 15 and 16. The signs label the rails. Applying a voltage
+requires connecting a source.
+
+## Try a continuity check
+
+After `npm run build`, run the following in a Node.js ES module at the
+repository root.
+
+```js
+import { traceBoard } from "./dist/board.js";
+
+const layout = {
+  boards: [{ id: "B1", split: true }, { id: "B2", split: false }],
+  jumpers: [{ from: "B1.top+25", to: "B2.a7" }],
+  packages: [{ id: "R1", kind: "leads", holes: ["B2.c7", "B2.c12"], pitch: 5 }],
+};
+
+function connected() {
+  const { holes, pins } = traceBoard(layout);
+  return holes["B1.top+1"] === pins["R1.a"];
+}
+console.log(connected()); // false
+layout.jumpers.push({ from: "B1.top+15", to: "B1.top+16" });
+console.log(connected()); // true
+```
+
+The new wire bridges the break. Starting at the first rail contact, the
+path now goes through the bridge and the wire to board B2. There the strip
+connects `a7` to the resistor lead in `c7`.
+
+## Layout rules
+
+- Board and package IDs must be unique and at most 64 characters. Start with an ASCII letter and
+  continue with letters, digits, underscores or hyphens. Use the board ID
+  and a dot before each hole name. IDs and rows are case-sensitive.
+- Each hole accepts one pin or jumper end. To connect two leads, use
+  different holes on the same strip. Only jumpers connect separate boards
+  directly.
+- A `leads` package lists two holes in pin order (`.a`, `.b`). An optional
+  `pitch` fixes their straight-line distance on one board's terminal strips
+  in grid units. Consecutive rows are one unit apart except e and f, which
+  are three units apart. Omit pitch for flexible leads such as supply wires.
+- A `dip` package has an even number of pins, at least four. List holes
+  in pin order (`.1`, `.2`, …) around the gap. With the notch on the left,
+  pins start on row e, advance one column at a time, then return on row f.
+  A four-pin example uses `B1.e7`, `B1.e8`, `B1.f8`, `B1.f7`. Rotated 180°,
+  it uses `B1.f8`, `B1.f7`, `B1.e7`, `B1.e8`. Pin pitch is always one.
+
+[`traceBoard`](../src/board.ts) checks the complete layout before returning
+two maps, one for all holes and one for package pins. Equal values mean a
+conductive path through strips, rails and jumpers alone. Each net takes the
+lexicographically smallest connected hole ID as its name. That name can
+change when wiring changes, so store references to pins or holes for later
+probing. The trace checks pin placement and occupancy only. It omits body
+clearance, contact resistance and the internal behavior of components.

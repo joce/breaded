@@ -1,0 +1,15 @@
+[
+  { "_tag": "Place", "part": { "id": "V1", "kind": "source", "volts": 5 } },
+  { "_tag": "Place", "part": { "id": "S1", "kind": "switch", "closed": true } },
+  { "_tag": "Place", "part": { "id": "R1", "kind": "resistor", "ohms": 330 } },
+  { "_tag": "Place", "part": { "id": "D1", "kind": "led", "drop": 2 } },
+  { "_tag": "Wire", "pin": "V1.a", "net": "p" },
+  { "_tag": "Wire", "pin": "V1.b", "net": "0" },
+  { "_tag": "Wire", "pin": "S1.a", "net": "p" },
+  { "_tag": "Wire", "pin": "S1.b", "net": "s" },
+  { "_tag": "Wire", "pin": "R1.a", "net": "s" },
+  { "_tag": "Wire", "pin": "R1.b", "net": "a" },
+  { "_tag": "Wire", "pin": "D1.a", "net": "a" },
+  { "_tag": "Wire", "pin": "D1.b", "net": "0" },
+  { "_tag": "Select", "id": "D1" }
+]

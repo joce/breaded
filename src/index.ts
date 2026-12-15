@@ -4,12 +4,14 @@ import { BrowserHost, Html, HtmlFiles } from "effect/ui/html";
 import { defaults, evaluate, parseProject, Project, type Experiment } from "./lesson.js";
 import { Message } from "./messages.js";
 import { breadboard, schematic } from "./diagrams.js";
+import { holeNets, probe } from "./first-light.js";
 
 const key = "breaded.first-light.v1";
 const Model = Schema.Struct({
   project: Project, guide: Schema.Boolean, saved: Schema.Boolean,
   importing: Schema.Boolean, draft: Schema.String, invalid: Schema.Boolean,
   exporting: Schema.Boolean, copyStatus: Schema.String,
+  probing: Schema.Boolean, hole: Schema.String,
 });
 
 function load(): Project | undefined {
@@ -121,6 +123,23 @@ function explain(h: H, reading: Experiment) {
   );
 }
 
+const holeOptions = Object.keys(holeNets(false)).sort((a, b) =>
+  a.localeCompare(b, "en", { numeric: true }));
+
+function probePanel(h: H, reading: Experiment, hole: string) {
+  const { volts, pins, contacts } = probe(reading, hole);
+  const value = volts === null ? "Floating" : volts.toFixed(2) + " V";
+  return h.section.class("probe").attr("aria-label", "Voltage probe").children(
+    h.label.children("Hole ", h.select.attr("aria-label", "Probe hole").value(hole)
+      .on("input", ({ value }) => Message.Probe({ hole: value }))
+      .children(...holeOptions.map(id => h.option.attr("value", id).children(id.slice(3))))),
+    h.div.attr("aria-live", "polite").children(
+      h.strong.children(value), " relative to V1 −",
+      h.div.children(contacts.length + " linked holes · " + (pins.join(" ↔ ") || "No component pins")),
+    ),
+  );
+}
+
 function meter(h: H, reading: Experiment) {
   const { volts, amps, lit, project: p } = reading;
   const drop = volts.a;
@@ -171,7 +190,7 @@ const App = Html.component({ name: "FirstLight", model: Model, message: Message 
     const project = load();
     const initial = $.set({
       project: project ?? defaults, guide: false, saved: false, draft: "", importing: false,
-      invalid: false, exporting: false, copyStatus: "",
+      invalid: false, exporting: false, copyStatus: "", probing: false, hole: "B1.c17",
     });
     return project ? initial.run(Save.make(project)) : initial;
   },
@@ -185,6 +204,8 @@ const App = Html.component({ name: "FirstLight", model: Model, message: Message 
       case "SetVoltage": return apply({ ...p, volts: msg.value });
       case "SetResistance": return apply({ ...p, ohms: msg.value });
       case "ToggleGuide": return $.evolve({ guide: !$.model.guide });
+      case "ToggleProbe": return $.evolve({ probing: !$.model.probing });
+      case "Probe": return Object.hasOwn(holeNets(p.reversed), msg.hole) ? $.evolve({ hole: msg.hole }) : $.model;
       case "Reset": return apply({ ...defaults, view: p.view });
       case "SaveResult": return $.evolve({ saved: msg.saved });
       case "ShowImport": return $.evolve({ importing: true });
@@ -214,10 +235,15 @@ const App = Html.component({ name: "FirstLight", model: Model, message: Message 
         h.div.class("canvas").children(
           h.div.class("row tools").children(
             h.span.class("status").children(h.i, "Live DC"),
-            h.button.class("guide").attr("aria-pressed", guide ? "true" : "false")
-              .on("click", Message.ToggleGuide()).children(h.span, board ? "Show connections" : "Show current"),
+            h.div.class("actions").children(
+              board ? h.button.class("guide").attr("aria-pressed", model.probing ? "true" : "false")
+                .on("click", Message.ToggleProbe()).children(h.span, "Probe voltage") : null,
+              h.button.class("guide").attr("aria-pressed", guide ? "true" : "false")
+                .on("click", Message.ToggleGuide()).children(h.span, board ? "Show connections" : "Show current"),
+            ),
           ),
-          h.div.class("drawing").children(board ? breadboard(h, r, guide) : schematic(h, r, guide)),
+          board && model.probing ? probePanel(h, r, model.hole) : null,
+          h.div.class("drawing").children(board ? breadboard(h, r, guide, model.probing ? model.hole : null) : schematic(h, r, guide)),
           explain(h, r),
         ),
         controls(h, r),
