@@ -29,7 +29,7 @@ function solverAdvice({ parts, connections }: Circuit, issue: Diagnostic): Advic
   }
   // A conducting LED is added after the first solve, regardless of part order.
   const earlier = last.kind === "led" ? parts : parts.slice(0, parts.indexOf(last));
-  const edges = earlier.filter(p => p.kind === "source" || (p.kind === "switch" && p.closed));
+  const edges = earlier.filter(p => p.kind === "source" || p.kind === "inductor" || (p.kind === "switch" && p.closed));
   const seen = new Set<string>();
   function path(from: string, to: string): Device[] | undefined {
     if (from === to) return [];
@@ -58,6 +58,10 @@ function solverAdvice({ parts, connections }: Circuit, issue: Diagnostic): Advic
   if (supply) return {
     title: "Short circuit", parts: ids,
     message: `${supply.id}.a connects to ${supply.id}.b with no resistance. Remove the bypass or put a resistor in the path.`,
+  };
+  if (loop.some(p => p.kind === "inductor")) return {
+    title: "Inductor loop", parts: ids,
+    message: `An ideal coil acts like a wire at steady DC. Add series resistance to determine how current divides through ${list(ids)}.`,
   };
   return {
     title: "Switch loop", parts: ids,

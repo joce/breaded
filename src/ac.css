@@ -1,0 +1,23 @@
+.ac-options {
+  display: grid; grid-template-columns: 1.6fr 1fr 1fr auto; align-items: end;
+  gap: 12px; margin: 16px 0;
+}
+.inspector .ac-options label { min-width: 0; margin: 0 }
+.ac-options select, .ac-options input { margin-top: 6px; height: 37px }
+.ac-readings {
+  display: grid; grid-template-columns: 1fr 1.65fr 1fr 1fr; gap: 12px;
+  padding: 0 8px 12px; margin-bottom: 12px; border-bottom: 1px solid #34514c;
+  font-size: 13px; line-height: 1.45;
+}
+.ac-readings strong { display: block; color: #effff9; font-size: 16px }
+.ac-readings > :nth-child(2) strong { color: #77f2c7 }
+.ac-readings > :nth-child(3) strong { color: #ffbe69 }
+/* Align the thumb's travel with the 80..770 plot in the 820-unit viewBox. */
+.ac-slider { margin-inline: calc(80 / 820 * 100% - 8px) calc(50 / 820 * 100% - 8px) }
+.ac-slider input[type=range] { margin: 6px 0 12px; height: 24px }
+.ac-caption { text-align: center; font-size: 13px }
+@media (max-width: 700px) {
+  .ac-options, .ac-readings { grid-template-columns: 1fr 1fr; gap: 8px }
+  .ac-options label:first-child, .ac-options button { grid-column: 1 / -1 }
+  .ac-readings strong { font-size: 14px }
+}

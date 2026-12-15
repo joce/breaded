@@ -5,6 +5,7 @@ import { simulate } from "./transient.js";
 
 const sample = Schema.Struct({
   tick: Schema.Int, time: Schema.Finite, volts: Schema.Record(Schema.String, Schema.Finite),
+  amps: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
   overloads: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 const change = Schema.Struct({ tick: Schema.Int, id: Schema.String, closed: Schema.Boolean });
@@ -29,6 +30,13 @@ export const idle: Screen = {
   samples: [], switches: [], a: 100, b: 500,
 };
 
+export function timeStep(circuit: Circuit) {
+  const hz = Math.max(...circuit.parts.map(p => p.kind === "source" && p.generator ? p.generator.hz : 0));
+  if (hz > 0) return 1 / (100 * hz);
+  return circuit.parts.some(p => p.kind === "inductor" || (p.kind === "source" && p.pulse && p.pulse.period <= 0.01))
+    ? 0.00001 : idle.dt;
+}
+
 export function switched(circuit: Circuit, m: Screen) {
   if (!m.switches.length) return circuit;
   const states = new Map(m.switches.map(s => [s.id, s.closed]));
@@ -51,10 +59,10 @@ export function playback(circuit: Circuit, m: Screen, action: Control): Screen {
   const tick = m.samples.at(-1)?.tick ?? 0;
   switch (action._tag) {
     case "Open": return advance(circuit, {
-      ...idle, open: true, dt: circuit.parts.some(p => p.kind === "source" && p.pulse && p.pulse.period <= 0.01) ? 0.00001 : idle.dt,
+      ...idle, open: true, dt: timeStep(circuit),
       trace: (circuit.parts.find(p => p.kind === "capacitor") ??
         circuit.parts.find(p => p.kind === "npn") ?? circuit.parts.find(p => p.kind === "resistor") ??
-        circuit.parts.find(p => p.kind !== "source"))?.id ?? "",
+        circuit.parts.find(p => p.kind !== "source") ?? circuit.parts[0])?.id ?? "",
     }, 0);
     case "Close": return idle;
     case "Reset": case "Timebase": return advance(circuit, {

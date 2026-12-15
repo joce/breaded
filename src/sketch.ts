@@ -4,7 +4,7 @@ import { canConfigure, ChipChoice, Device, pinsOf, sides } from "./circuit.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 import { Drawing, Point, blank, checkDrawing, path, remove, split, terminal } from "./drawing.js";
 
-const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led", "capacitor", "diode", "npn", "ic"]);
+const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led", "capacitor", "inductor", "diode", "npn", "ic"]);
 export type Tool = typeof Tool.Type;
 const Drag = Schema.Struct({ id: Schema.String, start: Point, position: Point, index: Schema.Int });
 const Pending = Schema.Struct({ from: Schema.String, bends: Schema.Array(Point) });
@@ -40,7 +40,7 @@ export const Action = UiSchema.TaggedEnum({
   Select: { id: Schema.String },
   Rotate: {}, Delete: {}, Clear: {}, Undo: {}, Redo: {}, Cancel: {},
   SetValue: { value: Schema.Finite },
-  Configure: { part: Device },
+  Configure: { part: Device }, SignalLimit: {},
   Toggle: {},
   Pan: { delta: Point },
   Zoom: { delta: Schema.Finite, center: Point },
@@ -107,6 +107,7 @@ export function newPart(drawing: Drawing, kind: Device["kind"], chip?: typeof Ch
 export function defaultDevice(kind: Device["kind"], name: (prefix: string) => string): Device {
   switch (kind) {
     case "resistor": return { kind, id: name("R"), ohms: 330 };
+    case "inductor": return { kind, id: name("L"), henries: 0.01 };
     case "capacitor": return { kind, id: name("C"), farads: 0.0001, initial: 0 };
     case "diode": return { kind, id: name("D"), saturation: 1e-12, ideality: 1.5, limit: 0.02 };
     case "ic": return { kind, id: name("U"), chip: "74LS00" };
@@ -229,6 +230,7 @@ function change(m: Sketch, msg: Action): Sketch {
   switch (msg._tag) {
     case "Meter": return { ...idle, meter: msg.meter };
     case "Files": return { ...m, filing: msg.open };
+    case "SignalLimit": return { ...m, notice: "Reduce the amplitude or offset to keep both peaks within ±1000 V." };
     case "Imported": return {
       ...start(msg.drawing), copy: m.copy, requires: msg.requires, stored: msg.stored,
     };

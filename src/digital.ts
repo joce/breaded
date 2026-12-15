@@ -89,7 +89,9 @@ function compile(circuit: Circuit) {
     const a = net(part.id + ".a"), b = net(part.id + ".b");
     switch (part.kind) {
       case "switch": break;
-      case "source": supplies.push({ ...part, a, b }); break;
+      case "source":
+        if (part.generator) throw new Error("Use DC or a pulse train for logic signals on " + part.id + ".");
+        supplies.push({ ...part, a, b }); break;
       case "capacitor": capacitors.push({ ...part, a, b }); break;
       case "resistor": resistors.push({ ...part, a, b, ohms: part.ohms * (1 + (part.deviation ?? 0)) }); break;
       case "led":

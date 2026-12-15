@@ -7,13 +7,29 @@ export type Sample = {
   readonly time: number;
   /** Voltage from a to b, keyed by component ID. */
   readonly volts: Readonly<Record<string, number>>;
+  /** Stored inductor currents, positive from a to b. */
+  readonly amps?: Readonly<Record<string, number>>;
   readonly overloads?: readonly string[];
 };
 
 function waveform(source: Part & { kind: "source" }, dt: number) {
-  const { volts, pulse } = source;
+  const { volts, pulse, generator } = source;
   if (Math.abs(volts) > 1000 || (pulse && Math.abs(pulse.low) > 1000)) {
     throw new Error(`${source.id} needs supply levels between −1000 V and 1000 V.`);
+  }
+  if (generator) {
+    const cycles = dt * generator.hz;
+    if (cycles > 1 / 20 + Number.EPSILON) throw new Error(source.id + " needs at least 20 samples per cycle. Reduce the time step.");
+    return (tick: number) => {
+      const position = tick * cycles;
+      // Snap near half cycles so a square wave changes at the exact tick.
+      const edge = Math.round(2 * position) / 2;
+      const phase = (Math.abs(position - edge) <= 4 * Number.EPSILON * position ? edge : position) % 1;
+      const unit = generator.wave === "sine" ? Math.sin(2 * Math.PI * phase)
+        : generator.wave === "triangle" ? 1 - 4 * Math.abs((phase + 0.25) % 1 - 0.5)
+        : phase < 0.5 ? 1 : -1;
+      return volts + generator.amplitude * unit;
+    };
   }
   if (!pulse) return () => volts;
   // Do all subsequent phase arithmetic in ticks, even for decimal periods.
@@ -39,7 +55,8 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
   const { source, led, nonlinear } = validateParts(parts);
   if (led && !nonlinear) throw new Error(`RC mode does not support LEDs. Remove ${led.id}.`);
   const capacitors = parts.filter(p => p.kind === "capacitor");
-  if (!capacitors.length && !nonlinear) throw new Error("Add a capacitor for transient mode.");
+  const inductors = parts.filter(p => p.kind === "inductor");
+  if (!capacitors.length && !inductors.length && !nonlinear && !source.generator) throw new Error("Add a capacitor for transient mode.");
   for (const part of parts) {
     if (part.kind === "resistor" && (part.ohms < 1 || part.ohms > 1e9)) {
       throw new Error(`${part.id} needs a resistance from 1 Ω to 1 GΩ.`);
@@ -51,7 +68,8 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
   }
   if (previous && (!Number.isSafeInteger(previous.tick) || previous.tick < 0 ||
       !Number.isSafeInteger(previous.tick + steps) || previous.time !== previous.tick * dt ||
-      parts.some(p => !Number.isFinite(previous.volts?.[p.id])))) {
+      parts.some(p => !Number.isFinite(previous.volts?.[p.id])) ||
+      inductors.some(p => !Number.isFinite(previous.amps?.[p.id])))) {
     throw new Error("Previous sample does not match the time step or circuit. Reset the trace.");
   }
 
@@ -59,8 +77,13 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
   const supply = waveform(source, dt);
   const conducting = parts.filter(p => p.kind !== "capacitor" && (p.kind !== "switch" || p.closed));
   const branches = [...conducting, ...capacitors];
-  const instant = prepare(branches, source.b, 0);
-  const advance = prepare(branches, source.b, dt);
+  const instant = prepare(branches, source.b, 0, true);
+  const smooth = source.generator && source.generator.wave !== "square";
+  // Backward Euler damps a resonant LC loop noticeably. With a smooth
+  // drive solve at the midpoint and reflect the stored state about it
+  // (trapezoidal integration). Use backward Euler for discontinuities.
+  const midpoint = smooth && inductors.length > 0;
+  const advance = prepare(branches, source.b, midpoint ? dt / 2 : dt);
   function read(nets: ReadonlyMap<string, number>) {
     return Object.fromEntries(parts.map(p => {
       const a = nets.get(p.a);
@@ -73,7 +96,7 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
     }));
   }
   function atEdge(level: number, held?: Sample["volts"]) {
-    const volts = read(instant(level, held).volts);
+    const volts = read(instant(level, held, amps).volts);
     // Reuse the exact capacitor state, avoiding a subtraction roundoff
     // every time a caller pauses and resumes between integration steps.
     for (const p of capacitors) volts[p.id] = held ? held[p.id]! : p.initial;
@@ -83,18 +106,25 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
   const samples: Sample[] = [];
   let tick = previous?.tick ?? 0;
   let level = supply(tick);
+  let amps = inductors.length ? Object.fromEntries(inductors.map(p => [p.id, previous?.amps?.[p.id] ?? 0])) : undefined;
   let volts = atEdge(level, previous?.volts);
-  if (!previous) samples.push({ tick, time: 0, volts });
+  if (!previous) samples.push({ tick, time: 0, volts, ...(amps && { amps }) });
   for (let i = 0; i < steps; i++) {
     // Integrate the interval just finished. At an edge, only the supply
     // and resistive network respond immediately. Capacitor voltages hold.
-    volts = read(advance(level, volts).volts);
     const next = supply(++tick);
-    if (next !== level) {
-      volts = atEdge(next, volts);
-      level = next;
+    const result = advance(midpoint ? (level + next) / 2 : smooth ? next : level, volts, amps);
+    const values = read(result.volts);
+    if (midpoint) {
+      for (const p of capacitors) values[p.id] = 2 * values[p.id]! - volts[p.id]!;
+      amps = Object.fromEntries(inductors.map(p => [p.id, 2 * result.amps.get(p.id)! - amps![p.id]!]));
+      volts = atEdge(next, values);
+    } else {
+      if (amps) amps = Object.fromEntries(inductors.map(p => [p.id, result.amps.get(p.id)!]));
+      volts = !smooth && next !== level ? atEdge(next, values) : values;
     }
-    samples.push({ tick, time: tick * dt, volts });
+    level = next;
+    samples.push({ tick, time: tick * dt, volts, ...(amps && { amps }) });
   }
   return samples;
 }
@@ -102,10 +132,12 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
 /** A pulse edge first advances the stored charge under the old drive, then
  * re-solves at unchanged capacitor voltages with the new source levels. */
 function semiconductorTrace(parts: readonly Part[], dt: number, steps: number, previous?: Sample) {
-  const sources = parts.filter(p => p.kind === "source").map(p => ({ id: p.id, level: waveform(p, dt) }));
+  const sources = parts.filter(p => p.kind === "source").map(p => ({
+    id: p.id, level: waveform(p, dt), smooth: p.generator && p.generator.wave !== "square",
+  }));
   const caps = parts.filter(p => p.kind === "capacitor");
   function read(tick: number, step: number, state?: Sample["volts"]) {
-    const drive = new Map(sources.map(s => [s.id, s.level(tick)]));
+    const drive = new Map(sources.map(s => [s.id, s.level(step && s.smooth ? tick + 1 : tick)]));
     const driven = parts.map(p => p.kind === "source" ? { ...p, volts: drive.get(p.id)! } : p);
     const result = solveNonlinear(driven, { dt: step, ...(state ? { previous: state } : {}) });
     const { volts } = result;
@@ -124,7 +156,9 @@ function semiconductorTrace(parts: readonly Part[], dt: number, steps: number, p
   for (let i = 0; i < steps; i++) {
     if (caps.length) point = read(tick, dt, point.volts);
     tick++;
-    if (sources.some(s => s.level(tick - 1) !== s.level(tick))) point = read(tick, 0, point.volts);
+    if (sources.some(s => (!caps.length || !s.smooth) && s.level(tick - 1) !== s.level(tick))) {
+      point = read(tick, 0, point.volts);
+    }
     samples.push({ tick, time: tick * dt, ...point });
   }
   return samples;

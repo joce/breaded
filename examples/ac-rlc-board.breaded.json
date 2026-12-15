@@ -1,0 +1,17 @@
+{
+  "kind": "board",
+  "version": 1,
+  "requires": [],
+  "data": {
+    "boards": [
+      {"id": "B1", "at": {"x": 0, "y": 0}, "turn": 0, "split": false}
+    ],
+    "parts": [
+      {"part": {"id": "V1", "kind": "source", "volts": 0, "generator": {"wave": "sine", "hz": 1000, "amplitude": 1}}, "a": "B1.e5", "b": "B1.e29"},
+      {"part": {"id": "L1", "kind": "inductor", "henries": 0.01}, "a": "B1.b5", "b": "B1.b13"},
+      {"part": {"id": "C1", "kind": "capacitor", "farads": 0.000001, "initial": 0}, "a": "B1.c13", "b": "B1.c21"},
+      {"part": {"id": "R1", "kind": "resistor", "ohms": 20}, "a": "B1.b21", "b": "B1.b29"}
+    ],
+    "jumpers": []
+  }
+}

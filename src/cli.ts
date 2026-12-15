@@ -12,6 +12,7 @@ import { defaults, evaluate, parseProject } from "./lesson.js";
 import { measure } from "./measure.js";
 import { advice } from "./advice.js";
 import { simulate } from "./transient.js";
+import { frequencyResponse } from "./ac.js";
 import { logicTrace } from "./digital.js";
 import { capture, Edge } from "./bus.js";
 import { programMemory } from "./memory-cli.js";
@@ -33,7 +34,7 @@ const Ticks = Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ m
 const run = Effect.gen(function* () {
   const args = process.argv.slice(2);
   const mode = args[0]?.startsWith("--") ? args.shift() : undefined;
-  const probes = args.splice(0, mode === "--measure" || mode === "--step" || mode === "--capture" ? 3 :
+  const probes = args.splice(0, mode === "--ac" ? 4 : mode === "--measure" || mode === "--step" || mode === "--capture" ? 3 :
     mode === "--memory" ? Math.min(3, args.length - 1) :
     mode === "--clock" ? (args.length === 3 ? 2 : 1) :
     mode === "--scope" || mode === "--compare" ? 2 : mode === "--logic" || mode === "--computer" ? 1 : 0);
@@ -55,7 +56,7 @@ const run = Effect.gen(function* () {
   });
   if (mode === "--compare") return yield* attempt(() =>
     compareChips(checkLibrary(JSON.parse(input)), probes[0]!, probes[1]!));
-  if (mode === "--measure" || mode === "--scope" || mode === "--logic" || mode === "--step" ||
+  if (mode === "--measure" || mode === "--ac" || mode === "--scope" || mode === "--logic" || mode === "--step" ||
       mode === "--capture" || mode === "--computer") return yield* attempt(() => {
     const value = JSON.parse(input);
     function schematic() {
@@ -65,6 +66,10 @@ const run = Effect.gen(function* () {
     }
     const { circuit, report, holes } = value?.kind === "board" || (value?.kind === undefined && Array.isArray(value?.boards))
       ? analyzeBench(readBoard(value).data) : schematic();
+    if (mode === "--ac") {
+      const number = Schema.decodeUnknownSync(Schema.NumberFromString);
+      return frequencyResponse(circuit, probes[0]!, number(probes[1]), number(probes[2]), number(probes[3]));
+    }
     if (mode === "--logic") return logicTrace(circuit, Number(probes[0]));
     if (mode === "--computer") return computerTrace(circuit, Schema.decodeUnknownSync(Ticks)(probes[0]));
     if (mode === "--capture") {

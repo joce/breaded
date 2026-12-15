@@ -102,6 +102,15 @@ function housing<M>(h: Html.H<M>, part: Exclude<Device, { kind: "npn" | "ic" }>,
         box(-28, 4, 56, 3, "#40200526", 1.5),
       );
     }
+    case "inductor":
+      return h.g.children(
+        box(-24, -8, 48, 16, "#394541", 4),
+        ...Array.from({ length: 9 }, (_, i) => h.g.attr("transform", "translate(" + (i * 4 - 16) + " 0) skewX(-7)").children(
+          box(-2, -11, 4, 22, "#96451e", 2),
+          box(-1.6, -10, 2.8, 17, "#e58645", 1.4),
+          box(-1.5, -7, 2.6, 4, "#ffd89b", 1),
+        )),
+      );
     case "capacitor":
       // Non-polarized film package with a matching two-plate mark.
       return h.g.children(
@@ -246,10 +255,10 @@ export function componentBody<M>(
     );
   }
   const half = length / 2;
-  const width = { resistor: 64, capacitor: 32, diode: 36, led: 28, source: 46, switch: 32 }[part.kind];
+  const width = { resistor: 64, inductor: 48, capacitor: 32, diode: 36, led: 28, source: 46, switch: 32 }[part.kind];
   const minWidth = part.kind === "capacitor" || part.kind === "diode" ? 14 : 20;
   const scale = Math.min(1, Math.max(minWidth, length - 8) / width);
-  const height = { resistor: 20, capacitor: 20, diode: 14, led: 28, source: 26, switch: 22 }[part.kind];
+  const height = { resistor: 20, inductor: 22, capacitor: 20, diode: 14, led: 28, source: 26, switch: 22 }[part.kind];
   return h.g.attr("stroke", "none").children(
     ...leads("M" + -half + " 0H" + half, [-half, half]),
     selected ? box(-(width * scale / 2 + 3), -height / 2 - 3, width * scale + 6, height + 6, "none", 6)

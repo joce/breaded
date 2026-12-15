@@ -82,6 +82,8 @@ function component(h: H, m: Workbench, bench: Bench, item: Mounted, report: Anal
   const length = Math.hypot(x, y), angle = Math.atan2(y, x) * 180 / Math.PI;
   const label = part.id + (part.kind === "resistor" ? " " + part.ohms + "Ω" :
     part.kind === "capacitor" ? " " + microfarads(part.farads) + "µF" :
+    part.kind === "inductor" ? " " + Number((part.henries * 1000).toPrecision(12)) + "mH" :
+    part.kind === "source" && part.generator ? " " + part.generator.hz + "Hz" :
     (part.kind === "diode" || part.kind === "npn") && part.damaged ? " damaged" :
     part.kind === "source" ? " " + part.volts + "V" : "");
   const vertical = Math.abs(y) > Math.abs(x);

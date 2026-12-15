@@ -9,6 +9,7 @@ import { format, instruments, troubleshooting } from "./multimeter.js";
 import { settings } from "./inspector.js";
 import { Act, type Workbench } from "./workbench.js";
 import { Scope } from "./scope.js";
+import { Sweep, canSweep } from "./ac-panel.js";
 import { readBoard } from "./portable.js";
 import nand from "../examples/nand-board.breaded.json?raw";
 import timer from "../examples/timer-board.breaded.json?raw";
@@ -18,6 +19,7 @@ import bus from "../examples/bus-board.breaded.json?raw";
 import memory from "../examples/memory-board.breaded.json?raw";
 import computer from "../examples/computer-board.breaded.json?raw";
 import lettersBoard from "../examples/letters-board.breaded.json?raw";
+import resonance from "../examples/ac-rlc-board.breaded.json?raw";
 import { computerPanel } from "./computer-panel.js";
 import { clockPanel } from "./clock-panel.js";
 
@@ -28,10 +30,11 @@ const examples = [
   ["Copy a byte into RAM", memory],
   ["8-bit computer", computer],
   ["Spell TRY with segments", lettersBoard],
+  ["RLC resonance", resonance],
 ] as const;
 
 type H = Html.H<Act>;
-const names = { led: "LED", resistor: "Resistor", source: "Supply", switch: "Switch", capacitor: "Capacitor",
+const names = { led: "LED", resistor: "Resistor", source: "Supply", switch: "Switch", capacitor: "Capacitor", inductor: "Inductor",
   diode: "Diode", npn: "NPN transistor", ic: "74LS00" };
 
 export function benchHint(m: Workbench) {
@@ -123,8 +126,9 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
     instruments(h, analysis.circuit, report, analysis.holes, m.meter, selected, meter => Act.Meter({ meter })),
     analysis.circuit.parts.some(p => p.kind === "ic")
       ? Analyzer(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) })
-      : analysis.circuit.parts.some(p => p.kind === "capacitor" || p.kind === "diode" || p.kind === "npn")
+      : analysis.circuit.parts.some(p => p.kind === "capacitor" || p.kind === "inductor" || p.kind === "diode" || p.kind === "npn" || (p.kind === "source" && p.generator))
       ? Scope(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) }) : null,
+    canSweep(analysis.circuit) ? Sweep(h, { props: { circuit: analysis.circuit }, onEmit: event => Act.Files({ open: event.open }) }) : null,
     h.details.class("examples").children(h.summary.children("Example boards"),
       h.form.on("submit", ({ fields }) => {
         const item = examples[Number(fields.example)];
@@ -163,7 +167,7 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
     ) : null,
     mounted ? h.div.children(
       mounted.part.kind === "ic" ? guide(h, mounted.part, report.logic?.displays?.[mounted.part.id]?.lit ?? "") : null,
-      settings(h, mounted.part, analysis.circuit, Act.Toggle(), value => Act.Value({ value }), part => Act.Configure({ part })),
+      settings(h, mounted.part, analysis.circuit, Act.Toggle(), value => Act.Value({ value }), part => Act.Configure({ part }), Act.SignalLimit()),
       mounted.part.kind === "ic" ? null : h.p.children(mounted.part.kind === "npn"
         ? "Collector " + mounted.a + " · Base " + baseHole(mounted) + " · Emitter " + mounted.b
         : "a · " + mounted.a + "     b · " + mounted.b),

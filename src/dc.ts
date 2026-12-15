@@ -2,7 +2,9 @@ import { solveNonlinear } from "./nonlinear.js";
 
 /** Terminals are net names. Positive current flows from a to b. All units are SI. */
 export type Part = { id: string; a: string; b: string } & (
-  | { kind: "source"; volts: number; pulse?: { low: number; period: number; duty: number } }
+  | { kind: "source"; volts: number; pulse?: { low: number; period: number; duty: number };
+      generator?: { wave: "sine" | "triangle" | "square"; hz: number; amplitude: number } }
+  | { kind: "inductor"; henries: number }
   | { kind: "resistor"; ohms: number }
   | { kind: "capacitor"; farads: number; initial: number }
   | { kind: "diode"; saturation: number; ideality: number; limit: number; damaged?: boolean }
@@ -49,6 +51,14 @@ export function validateParts(parts: readonly Part[]) {
       case "source":
         if (source && !nonlinear) throw new Error("Only one voltage source is supported.");
         if (!Number.isFinite(part.volts)) throw new Error("Source voltage must be finite.");
+        if (part.generator !== undefined) {
+          const g = part.generator;
+          if (!g || part.pulse || !["sine", "triangle", "square"].includes(g.wave) ||
+            !Number.isFinite(g.hz) || g.hz < 0.1 || g.hz > 1e6 || !Number.isFinite(g.amplitude) ||
+            g.amplitude <= 0 || Math.abs(part.volts) + g.amplitude > 1000) {
+            throw new Error(part.id + " needs a single generator from 0.1 Hz to 1 MHz with positive amplitude within ±1000 V.");
+          }
+        }
         if (part.pulse !== undefined) {
           const pulse = part.pulse;
           if (!pulse || !Number.isFinite(pulse.low) || !Number.isFinite(pulse.period) || pulse.period <= 0 ||
@@ -68,6 +78,12 @@ export function validateParts(parts: readonly Part[]) {
         }
         break;
       }
+      case "inductor":
+        if (nonlinear) throw new Error("Inductors with diodes or transistors are not supported.");
+        if (!Number.isFinite(part.henries) || part.henries < 1e-9 || part.henries > 100) {
+          throw new Error(part.id + " needs an inductance from 1 nH to 100 H.");
+        }
+        break;
       case "capacitor":
         if (!Number.isFinite(part.farads) || part.farads <= 0 || !Number.isFinite(part.initial)) {
           throw new Error(`${part.id} needs positive, finite capacitance and a finite initial voltage.`);
@@ -152,7 +168,7 @@ export function solve(parts: readonly Part[], report?: (warning: Warning) => voi
 }
 
 /** Compile the conducting branches once. Only the right-hand side changes between steps. */
-export function prepare(branches: readonly Part[], ground: string, dt: number) {
+export function prepare(branches: readonly Part[], ground: string, dt: number, holdCurrent = false) {
   // Only the source-connected island has a reference voltage. DC reports
   // omitted nets as floating. Transient mode rejects them.
   const neighbors = new Map<string, string[]>();
@@ -199,10 +215,18 @@ export function prepare(branches: readonly Part[], ground: string, dt: number) {
     } else {
       const i = nodes.size + currentIndex.size;
       currentIndex.set(p.id, i);
+      add(a, i, 1);
+      add(b, i, -1);
       // Backward Euler gives Vab - (dt/C) I = previous Vab. At an
       // instantaneous sample (dt = 0), capacitor voltage is prescribed.
       if (p.kind === "capacitor" && dt > 0) {
         add(i, i, -dt / p.farads);
+      } else if (p.kind === "inductor" && dt > 0) {
+        // Vab = L (I - Iprevious) / dt. In steady DC the coil is a short.
+        add(i, i, -p.henries / dt);
+      } else if (p.kind === "inductor" && holdCurrent) {
+        add(i, i, 1);
+        continue;
       } else {
         const from = root(p.a);
         const to = root(p.b);
@@ -214,18 +238,56 @@ export function prepare(branches: readonly Part[], ground: string, dt: number) {
         }
         parent.set(from, to);
       }
-      add(a, i, 1);
-      add(b, i, -1);
       add(i, a, 1);
       add(i, b, -1);
     }
   }
+  // At an edge, prescribed coil currents alone cannot fix the voltage of
+  // an island attached only through coils (e.g. between two series coils).
+  // Replace one redundant KCL row per island by its derivative, sum V/L = 0.
+  const cuts: { id: string; sign: number }[][] = [];
+  if (holdCurrent && !dt && active.some(p => p.kind === "inductor")) {
+    parent.clear();
+    for (const p of active) {
+      if (p.kind === "inductor") continue;
+      const a = root(p.a), b = root(p.b);
+      if (a !== b) parent.set(a, b);
+    }
+    for (const island of new Set([...nodes].map(root))) {
+      if (island === root(ground)) continue;
+      const row = index.get(island)!;
+      rows[row]!.fill(0);
+      const cut = [];
+      for (const p of active) {
+        if (p.kind !== "inductor") continue;
+        const sign = Number(root(p.a) === island) - Number(root(p.b) === island);
+        if (!sign) continue;
+        add(row, index.get(p.a), sign / p.henries);
+        add(row, index.get(p.b), -sign / p.henries);
+        cut.push({ id: p.id, sign });
+      }
+      cuts.push(cut);
+    }
+  }
   const evaluate = factor(rows);
-  return (supply: number | ReadonlyMap<string, number>, previous?: Readonly<Record<string, number>>) => {
+  return (supply: number | ReadonlyMap<string, number>, previous?: Readonly<Record<string, number>>,
+    previousAmps?: Readonly<Record<string, number>>) => {
     const rhs = new Float64Array(size);
+    for (const cut of cuts) {
+      let sum = 0, scale = 0;
+      for (const { id, sign } of cut) {
+        const current = previousAmps?.[id] ?? 0;
+        sum += sign * current;
+        scale += Math.abs(current);
+      }
+      if (Math.abs(sum) > 1e-10 * scale) {
+        throw new Error("Opening the path through " + cut[0]!.id + " interrupts stored current. Add a parallel return path.");
+      }
+    }
     for (const p of active) {
       if (p.kind === "resistor" || p.kind === "switch" || p.kind === "diode" || p.kind === "npn") continue;
       rhs[currentIndex.get(p.id)!] = p.kind === "source" ? (typeof supply === "number" ? supply : supply.get(p.id)!)
+        : p.kind === "inductor" ? (dt ? -p.henries / dt : 1) * (previousAmps?.[p.id] ?? 0)
         : p.kind === "led" ? p.drop : previous ? previous[p.id]! : p.initial;
     }
     const x = evaluate(rhs);

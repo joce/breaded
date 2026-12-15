@@ -68,7 +68,7 @@ function keyboard(e: Html.KeyPayload) {
 type H = Html.H<Action>;
 const tools: readonly [Tool, string][] = [
   ["select", "Select"], ["pan", "Pan"], ["source", "Supply"], ["switch", "Switch"],
-  ["resistor", "Resistor"], ["capacitor", "Capacitor"], ["led", "LED"], ["diode", "Diode"], ["npn", "NPN"],
+  ["resistor", "Resistor"], ["capacitor", "Capacitor"], ["inductor", "Inductor"], ["led", "LED"], ["diode", "Diode"], ["npn", "NPN"],
   ["ic", "74LS00"], ["ic", "NE555"], ["junction", "Junction"],
 ];
 

@@ -87,7 +87,7 @@ function key(e: Html.KeyPayload) {
 type H = Html.H<Act>;
 const tools: readonly [Exclude<Tool, "move" | "from" | "to">, string][] = [
   ["select", "Select"], ["pan", "Pan"], ["source", "Supply"], ["switch", "Switch"],
-  ["resistor", "Resistor"], ["capacitor", "Capacitor"], ["led", "LED"], ["diode", "Diode"], ["npn", "NPN"],
+  ["resistor", "Resistor"], ["capacitor", "Capacitor"], ["inductor", "Inductor"], ["led", "LED"], ["diode", "Diode"], ["npn", "NPN"],
   ["ic", "74LS00"], ["ic", "NE555"], ["jumper", "Jumper"],
 ];
 

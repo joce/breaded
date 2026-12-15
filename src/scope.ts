@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import { Device, type Circuit } from "./circuit.js";
-import { Control, Screen, idle, playback, sweep, switched } from "./playback.js";
+import { Control, Screen, idle, playback, sweep, switched, timeStep } from "./playback.js";
 
 const Events = UiSchema.TaggedEnum({ Visible: { open: Schema.Boolean } });
 const Props = Schema.Struct({ circuit: Schema.Struct({
@@ -18,7 +18,7 @@ const duration = (seconds: number) => Math.abs(seconds) >= 1
   ? number(seconds) + " s" : Math.abs(seconds) >= 0.001 || seconds === 0
     ? number(seconds * 1000) + " ms" : number(seconds * 1e6) + " µs";
 const voltage = (v: number | undefined) => v === undefined ? "—" : number(v) + " V";
-const divisions = [0.01, 0.1, 1, 5, 10, 25, 50, 100, 250, 500, 1000, 5000];
+const divisions = [0.0001, 0.001, 0.01, 0.1, 1, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000];
 
 function graph(h: H, m: Screen, source: string) {
   const { samples, trace, dt } = m;
@@ -65,7 +65,8 @@ function graph(h: H, m: Screen, source: string) {
 }
 
 function display(h: H, circuit: Circuit, m: Screen) {
-  const source = (circuit.parts.find(p => p.kind === "source" && p.pulse) ??
+  const steps = [...new Set([timeStep(circuit), ...divisions.map(ms => ms / 100000)])].sort((a, b) => a - b);
+  const source = (circuit.parts.find(p => p.kind === "source" && (p.pulse || p.generator)) ??
     circuit.parts.find(p => p.kind === "source"))?.id ?? "";
   const last = m.samples.at(-1);
   const overloaded = m.samples.find(s => s.overloads?.length);
@@ -93,13 +94,14 @@ function display(h: H, circuit: Circuit, m: Screen) {
     h.div.class("sweep-options").children(
       h.label.children("Time / div", h.select.attr("aria-label", "Time per division").value(String(m.dt))
         .on("input", ({ value }) => Control.Timebase({ dt: Number(value) }))
-        .children(...divisions.map(ms => option(ms / 100000, duration(ms / 1000))))),
+        .children(...steps.map(dt => option(dt, duration(dt * 100))))),
       h.label.children("Playback", h.select.attr("aria-label", "Playback speed").value(String(m.speed))
         .on("input", ({ value }) => Control.Speed({ speed: Number(value) }))
         .children(...[0.25, 0.5, 1, 2, 4].map(v => option(v, v + "×")))),
       h.label.children("Trace · a − b", h.select.attr("aria-label", "Trace").value(m.trace)
         .on("input", ({ value }) => Control.Trace({ id: value }))
-        .children(...circuit.parts.filter(p => p.id !== source).map(p => option(p.id, p.id + " · " + p.kind)))),
+        .children(...circuit.parts.filter(p => p.id !== source || circuit.parts.length === 1)
+          .map(p => option(p.id, p.id + " · " + p.kind)))),
     ),
     m.error ? h.div.class("wiring-note").attr("role", "alert").children(m.error) : null,
     overloaded ? h.div.class("wiring-note").attr("role", "status")
@@ -146,7 +148,9 @@ export const Scope = Html.component({
   },
   view: (h, m) => h.div.class("scope-launch").children(
     h.button.on("click", Control.Open()).children("Open oscilloscope"),
-    h.p.children("The meter shows steady DC at the high supply level. The scope follows the signal over time."),
+    h.p.children(h.props.circuit.parts.some(p => p.kind === "source" && p.generator)
+      ? "The meter uses the DC offset. Watch the generated signal on the scope."
+      : "The meter shows steady DC at the high supply level. The scope follows the signal over time."),
     h.dialog.class("scope").modal(m.open).attr("aria-label", "Oscilloscope").on("cancel", Control.Close())
       .children(m.open ? display(h, h.props.circuit, m) : null),
   ),
