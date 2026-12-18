@@ -95,6 +95,11 @@ introduces a small time error. A smaller step reduces it. The scope takes
 halves of a pulse must span a whole number of steps. At an edge the supply
 changes immediately and capacitor voltage stays continuous.
 
+The scale marked **Auto** can use a custom interval so both pulse edges
+land on sample points. For example, try a 16.666667 ms period and 50%
+duty. If a manual scale misses an edge, return to **Auto**. When no
+available scale fits every signal, edit the period or duty cycle.
+
 [Analytical tests](../test/transient.test.js) check every sample through
 five time constants using 2 kΩ and 150 µF. They cover charging from 0 to 6 V
 and discharging from 4 to 0 V. Peak absolute error is expressed as a

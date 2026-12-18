@@ -86,8 +86,12 @@ signals or very sharp resonances can lose precision.
   within ±1000 V. Logic inputs take DC or pulse trains. A scope trace
   with inductors cannot also contain LEDs, junction diodes or transistors.
 - The scope samples 100 times per generator cycle by default and requires
-  at least 20. Reduce the time step for faster internal dynamics. Smooth
-  drives with coils use trapezoidal integration. Other traces use backward
+  at least 20. A fast LC circuit can start at a finer scale to capture
+  ringing between generator cycles. Smooth drives with coils use trapezoidal
+  integration with up to 256 internal steps per displayed interval. The
+  scope warns when the plotted points could hide the ringing. If the
+  calculation would exceed that limit, choose a shorter time per division.
+  Other traces use backward
   Euler, which damps oscillations. The RLC check at resonance expects the
   tenth cycle's amplitude within 0.5% of 1 V at the default step.
   Discontinuous changes are sampled on the time grid. A switch cannot

@@ -13,6 +13,28 @@ export type Sample = {
   readonly overloads?: readonly string[];
 };
 
+// Conservative LC angular frequency estimate. Adding inverse component
+// values allows for series capacitors and parallel inductors. It is a step
+// selection heuristic, not a prediction of the circuit's actual resonance.
+export function lcRate({ parts }: Circuit) {
+  let inverseL = 0, inverseC = 0;
+  for (const part of parts) {
+    if (part.kind === "inductor") inverseL += 1 / part.henries;
+    if (part.kind === "capacitor") inverseC += 1 / part.farads;
+  }
+  return inverseL && inverseC ? Math.sqrt(inverseL * inverseC) : 0;
+}
+
+/** Share the edge-alignment rule with the scope's time-base picker. */
+export function pulseTicks(pulse: { period: number; duty: number }, dt: number) {
+  const ticks = pulse.period / dt;
+  const period = Math.round(ticks);
+  const first = Math.round(ticks * pulse.duty);
+  const tolerance = 32 * Number.EPSILON * ticks;
+  if (period <= 1e9 && first >= 1 && first < period && Math.abs(ticks - period) <= tolerance &&
+      Math.abs(ticks * pulse.duty - first) <= tolerance) return { period, first };
+}
+
 function waveform(source: Part & { kind: "source" }, dt: number) {
   const { volts, pulse, generator } = source;
   if (Math.abs(volts) > 1000 || (pulse && Math.abs(pulse.low) > 1000)) {
@@ -34,15 +56,11 @@ function waveform(source: Part & { kind: "source" }, dt: number) {
   }
   if (!pulse) return () => volts;
   // Do all subsequent phase arithmetic in ticks, even for decimal periods.
-  const ticks = pulse.period / dt;
-  const period = Math.round(ticks);
-  const high = Math.round(ticks * pulse.duty);
-  const tolerance = 32 * Number.EPSILON * ticks;
-  if (period > 1e9 || high < 1 || high >= period || Math.abs(ticks - period) > tolerance ||
-      Math.abs(ticks * pulse.duty - high) > tolerance) {
+  const ticks = pulseTicks(pulse, dt);
+  if (!ticks) {
     throw new Error(`${source.id} pulse high and low times must each span whole steps, up to 10⁹ steps per period.`);
   }
-  return (tick: number) => tick % period < high ? volts : pulse.low;
+  return (tick: number) => tick % ticks.period < ticks.first ? volts : pulse.low;
 }
 
 /** Start with tick zero, or append only new samples after a pause or switch change. */
@@ -85,7 +103,14 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
   // drive solve at the midpoint and reflect the stored state about it
   // (trapezoidal integration). Use backward Euler for discontinuities.
   const midpoint = smooth && inductors.length > 0;
-  const advance = prepare(branches, source.b, midpoint ? dt / 2 : dt);
+  // Limit the phase advance per trapezoid to about 1/64 radian. A slow
+  // generator can excite an LC oscillation much faster than its own cycle.
+  const substeps = midpoint ? Math.max(1, Math.ceil(dt * lcRate(circuit) * 64)) : 1;
+  if (substeps > 256) {
+    if (lcRate(circuit) * 1e-9 > 4) throw new Error("Even the minimum 1 ns step cannot resolve the LC transient. Increase L or C.");
+    throw new Error("This time step cannot resolve the LC transient. Reduce the time step or choose a shorter time per division.");
+  }
+  const advance = prepare(branches, source.b, midpoint ? dt / (2 * substeps) : dt);
   function read(nets: ReadonlyMap<string, number>) {
     return Object.fromEntries(parts.map(p => {
       const a = nets.get(p.a);
@@ -115,13 +140,25 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
     // Integrate the interval just finished. At an edge, only the supply
     // and resistive network respond immediately. Capacitor voltages hold.
     const next = supply(++tick);
-    const result = advance(midpoint ? (level + next) / 2 : smooth ? next : level, volts, amps);
-    const values = read(result.volts);
     if (midpoint) {
-      for (const p of capacitors) values[p.id] = 2 * values[p.id]! - volts[p.id]!;
-      amps = Object.fromEntries(inductors.map(p => [p.id, 2 * result.amps.get(p.id)! - amps![p.id]!]));
-      volts = atEdge(next, values);
+      // Each published sample owns its state, including after JSON resume.
+      const held = { ...volts };
+      const currents = { ...amps };
+      for (let j = 1; j <= substeps; j++) {
+        const end = j === substeps ? next : supply(tick - 1 + j / substeps);
+        const result = advance((level + end) / 2, held, currents);
+        for (const p of capacitors) {
+          const v = result.volts.get(p.a)! - result.volts.get(p.b)!;
+          held[p.id] = 2 * v - held[p.id]!;
+        }
+        for (const p of inductors) currents[p.id] = 2 * result.amps.get(p.id)! - currents[p.id]!;
+        level = end;
+      }
+      amps = currents;
+      volts = atEdge(next, held);
     } else {
+      const result = advance(smooth ? next : level, volts, amps);
+      const values = read(result.volts);
       if (amps) amps = Object.fromEntries(inductors.map(p => [p.id, result.amps.get(p.id)!]));
       volts = !smooth && next !== level ? atEdge(next, values) : values;
     }

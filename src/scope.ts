@@ -3,7 +3,8 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import { Device, type Circuit } from "./circuit.js";
 import { expandNetworks } from "./network.js";
-import { Control, Screen, idle, playback, sweep, switched, timeStep } from "./playback.js";
+import { lcRate } from "./transient.js";
+import { Control, Screen, compatibleStep, idle, playback, presetSteps, sweep, switched } from "./playback.js";
 
 const Events = UiSchema.TaggedEnum({ Visible: { open: Schema.Boolean } });
 const Props = Schema.Struct({ circuit: Schema.Struct({
@@ -19,7 +20,6 @@ const duration = (seconds: number) => Math.abs(seconds) >= 1
   ? number(seconds) + " s" : Math.abs(seconds) >= 0.001 || seconds === 0
     ? number(seconds * 1000) + " ms" : number(seconds * 1e6) + " µs";
 const voltage = (v: number | undefined) => v === undefined ? "—" : number(v) + " V";
-const divisions = [0.0001, 0.001, 0.01, 0.1, 1, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000];
 
 function graph(h: H, m: Screen, source: string) {
   const { samples, trace, dt } = m;
@@ -67,7 +67,8 @@ function graph(h: H, m: Screen, source: string) {
 
 function display(h: H, circuit: Circuit, m: Screen) {
   circuit = expandNetworks(circuit);
-  const steps = [...new Set([timeStep(circuit), ...divisions.map(ms => ms / 100000)])].sort((a, b) => a - b);
+  const compatible = compatibleStep(circuit);
+  const steps = [...new Set([compatible ?? idle.dt, ...presetSteps])].sort((a, b) => a - b);
   const source = (circuit.parts.find(p => p.kind === "source" && (p.pulse || p.generator)) ??
     circuit.parts.find(p => p.kind === "source"))?.id ?? "";
   const last = m.samples.at(-1);
@@ -96,7 +97,7 @@ function display(h: H, circuit: Circuit, m: Screen) {
     h.div.class("sweep-options").children(
       h.label.children("Time / div", h.select.attr("aria-label", "Time per division").value(String(m.dt))
         .on("input", ({ value }) => Control.Timebase({ dt: Number(value) }))
-        .children(...steps.map(dt => option(dt, duration(dt * 100))))),
+        .children(...steps.map(dt => option(dt, duration(dt * 100) + (dt === compatible ? " · Auto" : ""))))),
       h.label.children("Playback", h.select.attr("aria-label", "Playback speed").value(String(m.speed))
         .on("input", ({ value }) => Control.Speed({ speed: Number(value) }))
         .children(...[0.25, 0.5, 1, 2, 4].map(v => option(v, v + "×")))),
@@ -105,7 +106,11 @@ function display(h: H, circuit: Circuit, m: Screen) {
         .children(...circuit.parts.filter(p => p.id !== source || circuit.parts.length === 1)
           .map(p => option(p.id, p.id + " · " + p.kind)))),
     ),
-    m.error ? h.div.class("wiring-note").attr("role", "alert").children(m.error) : null,
+    m.error ? h.div.class("wiring-note").attr("role", "alert").children(m.error,
+      compatible === undefined ? " No available scale fits all signals. Try a 20 ms period at 50% duty."
+        : m.dt !== compatible && m.error.includes("whole steps") ? " Try the Auto scale." : "") : null,
+    !m.error && m.dt * lcRate(circuit) > 0.32 ? h.div.class("wiring-note").attr("role", "status")
+      .children("Fast LC oscillations may fall between samples. Choose a shorter time per division to see the waveform.") : null,
     overloaded ? h.div.class("wiring-note").attr("role", "status")
       .children("Current limit exceeded at " + duration(overloaded.time) + " by " + overloaded.overloads!.join(", ") + ". Check series resistance.") : null,
     last ? h.section.class("scope-screen").children(

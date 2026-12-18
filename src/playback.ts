@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import type { Circuit } from "./circuit.js";
-import { simulate } from "./transient.js";
+import { lcRate, pulseTicks, simulate } from "./transient.js";
 import { expandNetworks } from "./network.js";
 
 const sample = Schema.Struct({
@@ -31,12 +31,29 @@ export const idle: Screen = {
   samples: [], switches: [], a: 100, b: 500,
 };
 
-export function timeStep(circuit: Circuit) {
+export const presetSteps = [0.0001, 0.001, 0.01, 0.1, 1, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000]
+  .map(ms => ms / 100000);
+
+/** Keep the old scale if compatible. Otherwise fit complete pulse periods
+ * on screen, preferring one cycle per division, without rounding edges. */
+export function compatibleStep(circuit: Circuit) {
   circuit = expandNetworks(circuit);
   const hz = Math.max(...circuit.parts.map(p => p.kind === "source" && p.generator ? p.generator.hz : 0));
-  if (hz > 0) return 1 / (100 * hz);
-  return circuit.parts.some(p => p.kind === "inductor" || (p.kind === "source" && p.pulse && p.pulse.period <= 0.01))
-    ? 0.00001 : idle.dt;
+  const pulses = circuit.parts.flatMap(p => p.kind === "source" && p.pulse ? [p.pulse] : []);
+  const preferred = hz > 0 ? Math.max(1e-9, Math.min(1 / (100 * hz), 0.25 / lcRate(circuit)))
+    : circuit.parts.some(p => p.kind === "inductor") || pulses.some(p => p.period <= 0.01) ? 0.00001 : idle.dt;
+  const fits = (dt: number) => dt >= 1e-9 && dt <= 1 && hz * dt <= 0.05 + Number.EPSILON &&
+    pulses.every(p => pulseTicks(p, dt));
+  if (fits(preferred)) return preferred;
+  const shortest = Math.min(...pulses.map(p => p.period));
+  for (let n = 100; n <= sweep; n++) if (fits(shortest / n)) return shortest / n;
+  for (let n = 99; n >= 2; n--) if (fits(shortest / n)) return shortest / n;
+  // With a very short duty cycle, show as much of the period as possible.
+  return presetSteps.findLast(fits);
+}
+
+export function timeStep(circuit: Circuit) {
+  return compatibleStep(circuit) ?? idle.dt;
 }
 
 export function switched(circuit: Circuit, m: Screen) {
