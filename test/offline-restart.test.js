@@ -117,6 +117,26 @@ async function exerciseComputer(boardIds) {
     const strip = doc.querySelector('[aria-label="Live segments"]');
     return strip && [...strip.querySelectorAll("small")].map(n => n.textContent).join(" ") === "T · 9 R · 14 Y · 16";
   }, "three ordered display carriers in the offline editor");
+  localStorage.setItem("breaded.board-copy.v1", JSON.stringify({
+    symbols: [
+      { part: { id: "V1", kind: "source", volts: 5 }, at: { x: 200, y: 200 }, turn: 0 },
+      { part: { id: "R1", kind: "resistor", ohms: 330 }, at: { x: 200, y: 400 }, turn: 0 },
+    ],
+    wires: [], junctions: [],
+  }));
+  iframe.src = "/?editor=schematic&copy=board";
+  const terminal = name => iframe.contentDocument?.querySelector('[aria-label="Terminal ' + name + '"]');
+  await until(() => terminal("V1.a") && terminal("R1.a"), "keyboard wiring fixture");
+  function activate(name, key) {
+    const pin = terminal(name);
+    pin.focus();
+    pin.dispatchEvent(new iframe.contentWindow.KeyboardEvent("keydown", { key, bubbles: true }));
+  }
+  activate("V1.a", "Enter");
+  await until(() => terminal("V1.a").classList.contains("active"), "start of wire");
+  activate("R1.a", "Enter");
+  await until(() => iframe.contentDocument.querySelector(".wirepath .copper"), "completed wire");
+  if (iframe.contentDocument.activeElement !== terminal("R1.a")) throw new Error("Focus moved after wiring");
   return { load, step, halt };
 }
 
