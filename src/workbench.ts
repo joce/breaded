@@ -21,7 +21,7 @@ export const Workbench = Schema.Struct({
   custom: Schema.NullOr(ChipChoice),
   hover: Schema.String, contact: Schema.String, drag: Schema.NullOr(Drag),
   offset: Point, zoom: Schema.Finite, notice: Schema.String, saved: Schema.Boolean,
-  replacing: Schema.Boolean, hasCopy: Schema.Boolean,
+  replacing: Schema.Boolean, generating: Schema.Boolean, expectedCopy: Schema.NullOr(Schema.String), hasCopy: Schema.Boolean,
   filing: Schema.Boolean, requires: Schema.Array(Schema.String), stored: Schema.NullOr(Schema.String),
   conflict: Schema.Boolean, recovery: Schema.Boolean,
 });
@@ -44,15 +44,18 @@ export const Act = UiSchema.TaggedEnum({
   Saved: { result: Schema.Literals(["saved", "conflict", "blocked"]), text: Schema.String },
   Files: { open: Schema.Boolean },
   Imported: { bench: Bench, requires: Schema.Array(Schema.String), stored: Schema.String },
-  Generate: {}, Replace: {}, CopyError: {}, CopyTooLarge: {}, Copied: {},
+  Generate: {}, Replace: { expected: Schema.optionalKey(Schema.String) }, ConfirmReplace: {},
+  CopyError: { notice: Schema.optionalKey(Schema.String) }, CopyTooLarge: {}, Copied: {},
 });
 export type Act = typeof Act.Type;
+
+const idleCopy = { replacing: false, generating: false, expectedCopy: null };
 
 export function initialBench(bench = emptyBench()): Workbench {
   return {
     play: stopped(), instruction: 0,
     bench, past: [], future: [], selected: "", tool: "select", resume: "select", first: "", hover: "", contact: "",
-    color: "green", drag: null, offset: { x: 0, y: 0 }, zoom: 1, notice: "", saved: true, replacing: false, hasCopy: false,
+    color: "green", drag: null, offset: { x: 0, y: 0 }, zoom: 1, notice: "", saved: true, ...idleCopy, hasCopy: false,
     filing: false, requires: [], stored: null, conflict: false, recovery: false, meter: idleMeter(), custom: null,
   };
 }
@@ -160,6 +163,23 @@ function resize(m: Workbench, size: Point, delta: number, toolbarBottom = 120) {
 }
 
 function step(m: Workbench, act: Act): Workbench {
+  switch (act._tag) {
+    case "Generate": case "ConfirmReplace":
+      if (m.generating || m.replacing !== (act._tag === "ConfirmReplace") || !m.saved || !m.bench.parts.length || m.filing) return m;
+      return { ...m, generating: true, replacing: false, drag: null, notice: "" };
+    case "Replace": return { ...m, generating: false, replacing: true, hasCopy: true, expectedCopy: act.expected ?? null };
+    case "CopyError": return { ...m, ...idleCopy, notice: act.notice ?? "Could not create a copy. Check browser storage and try again." };
+    case "CopyTooLarge": return { ...m, ...idleCopy, notice: "The schematic copy exceeds 2 MiB or 24,000 elements. Simplify the board first." };
+    case "Copied": return { ...m, ...idleCopy, hasCopy: true };
+    case "Saved": return {
+      ...m, ...idleCopy, saved: act.result === "saved", conflict: act.result === "conflict",
+      stored: act.result === "saved" ? act.text : m.stored,
+    };
+    case "Cancel": return m.replacing || m.generating ? { ...m, ...idleCopy }
+      : m.tool === "pan" ? { ...m, tool: m.resume, drag: null } : reset(m);
+  }
+  // Also block events queued before the modal made the rest of the editor inert.
+  if (m.generating || m.replacing) return m;
   const { bench: b, past, future, selected } = m;
   const board = b.boards.find(item => item.id === selected);
   const mounted = b.parts.find(p => p.part.id === selected);
@@ -167,7 +187,7 @@ function step(m: Workbench, act: Act): Workbench {
     case "Instruction": return { ...m, instruction: act.step };
     case "Control": return m; // The editor timestamps the request with a command.
     case "ClockAt": {
-      if (m.filing || m.replacing || (act.request === "tick" && m.play.last === null)) return m;
+      if (m.filing || (act.request === "tick" && m.play.last === null)) return m;
       const { ticks, next } = elapsed(m.play, act.request, act.now);
       if (!ticks) return act.request === "tick" ? m : { ...m, play: next };
       const { bench } = stepClock(b, ticks);
@@ -181,10 +201,6 @@ function step(m: Workbench, act: Act): Workbench {
         notice: "", past: [...past.slice(-49), b], future: [] };
     }
     case "Motion": return { ...m, hover: act.hover, drag: m.drag && { ...m.drag, end: act.point } };
-    case "Saved": return {
-      ...m, replacing: false, saved: act.result === "saved", conflict: act.result === "conflict",
-      stored: act.result === "saved" ? act.text : m.stored,
-    };
     case "Files": return { ...m, filing: act.open };
     case "SignalLimit": return { ...m, notice: "Reduce the amplitude or offset to keep both peaks within ±1000 V." };
     case "PlaceChip": return { ...reset(m), tool: "ic", custom: act.chip, filing: false };
@@ -193,13 +209,6 @@ function step(m: Workbench, act: Act): Workbench {
     };
     case "View": return m;
     case "Resize": return resize(m, act.size, act.delta, act.top);
-    case "Generate": return m;
-    case "Replace": return { ...m, replacing: true };
-    case "CopyError": return { ...m, replacing: false, notice: "Could not create a copy. Check browser storage and try again." };
-    case "CopyTooLarge": return { ...m, replacing: false, notice: "The schematic copy exceeds 2 MiB or 24,000 elements. Simplify the board first." };
-    case "Copied": return { ...m, replacing: false };
-    case "Cancel": return m.replacing ? { ...m, replacing: false }
-      : m.tool === "pan" ? { ...m, tool: m.resume, drag: null } : reset(m);
     case "Clear": return change({ ...m, meter: idleMeter() }, emptyBench(), "");
     case "Load": return change({ ...m, meter: idleMeter() }, act.bench, "");
     case "Undo": return m.first || !past.length ? reset(m) : {
@@ -280,7 +289,7 @@ export function updateBench(m: Workbench, act: Act): Workbench {
     if (act._tag !== "ClockAt" && act._tag !== "ClockStep" && next.bench !== m.bench) {
       return { ...next, instruction: 0, play: stopped(next.play.rate) };
     }
-    if (next.play.last !== null && (next.filing || next.replacing || !next.saved)) {
+    if (next.play.last !== null && (next.filing || next.replacing || next.generating || !next.saved)) {
       return { ...next, play: { ...next.play, last: null } };
     }
     return next;

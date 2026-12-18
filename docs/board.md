@@ -91,10 +91,19 @@ belongs to its strip even when the simulator finds no path back to power.
 The converter groups component pins by their electrical connections,
 including jumpers between boards. It keeps component IDs, values, polarity
 and each pin's original hole. A simple loop starts at the positive supply
-pin and follows the circuit around a rectangle. Other networks use a row
-of components with one horizontal track per shared net. Dots mark explicit
-junctions. Unmarked crossings stay electrically separate. Large networks
-can be wide and need manual rearrangement.
+pin and follows the circuit around a rectangle. For larger networks,
+Breaded uses [ELK.js](https://github.com/kieler/elkjs) to arrange the
+components. Displays stay in board reading order. A decoder with seven
+individual segment resistors sits beside its display. Dots mark explicit
+junctions. Unmarked crossings stay electrically separate. Dense circuits
+can still need manual rearrangement.
+
+**Schematic copy** and `--convert` use the same placement code offline.
+The browser runs it in a worker. **Cancel** leaves the previous copy
+intact. If the worker is unavailable or takes over 30 seconds, Breaded
+uses a row of components with one track per shared net. This simpler
+layout also handles boards over 512 parts or 1,024 pins and cases where
+the router cannot find a valid drawing within its search limits.
 
 A lead alone on a strip gets a short wire to a junction with a strip
 reference. The solver can then distinguish a floating connection from a

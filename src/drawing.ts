@@ -32,6 +32,16 @@ export type Drawing = typeof Drawing.Type;
 
 export const blank = (): Drawing => ({ symbols: [], junctions: [], wires: [] });
 
+/** A user may already have named a part J1 or W1. */
+export function nextDrawingId(parts: readonly Pick<SymbolPart, "part">[]) {
+  const reserved = new Set(parts.map(item => item.part.id));
+  const counters = { J: 0, W: 0 };
+  return (prefix: "J" | "W") => {
+    do { counters[prefix]++; } while (reserved.has(prefix + counters[prefix]));
+    return prefix + counters[prefix];
+  };
+}
+
 /** IDs are shared by everything selectable. Only pins and junctions can terminate a wire. */
 export function checkDrawing(input: unknown): Drawing {
   const drawing = Schema.decodeUnknownSync(Drawing)(input, { onExcessProperty: "error" });

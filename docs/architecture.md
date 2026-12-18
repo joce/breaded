@@ -51,6 +51,21 @@ breaks the path and gives 0 A. Changing the resistor to 100 Ω with the switch
 closed gives 30 mA. The example LED's 20 mA warning leaves the computed
 current intact. The model omits thermal damage, leakage and real LED curves.
 
+## Board to schematic placement
+
+The browser worker and CLI call `autoPlace` with the same board. The
+electrical model supplies the pin groups. ELK.js uses pin positions and
+signal direction to propose placements. One candidate groups parallel
+signals and omits supply edges so a common ground cannot pull unrelated
+parts together. Every candidate still routes all physical connections.
+
+The router grows a tree for each net on the editor's 20-unit grid. It
+reserves terminal exits and allows crossings only on straight runs.
+Breaded rejects a layout if it splits or joins electrical nets or loses
+a single-pin strip. It ranks valid layouts by crossings, bends, wire
+length and drawing size. All results use ordinary editable symbols,
+wires and junctions. See [limits and fallback](board.md#schematic-copies).
+
 ## Boundaries for future work
 
 1. **Document.** Give parts, pins and nets stable identifiers. Store symbol

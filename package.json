@@ -19,6 +19,7 @@
     "vite": "^8.4.3"
   },
   "dependencies": {
-    "effect": "^4.2.1"
+    "effect": "^4.2.1",
+    "elkjs": "0.12.2"
   }
 }

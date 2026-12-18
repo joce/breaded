@@ -7,7 +7,7 @@ import { Files, Offline } from "./files.js";
 import { boardFile, draftText, drawingFile, readBoard, tooLarge, verifyDependencies } from "./portable.js";
 import { workSurface } from "./bench-canvas.js";
 import { benchHint, benchPanel } from "./bench-panel.js";
-import { fromBoard } from "./convert.js";
+import { generateDrawing } from "./generate-drawing.js";
 import { paperSize } from "./editor.js";
 import { browserStorage, keys, writeDraft } from "./storage.js";
 import { paletteIcon } from "./symbols.js";
@@ -47,19 +47,32 @@ const Measure = Command.make("MeasureBench", { args: { delta: Schema.Finite } },
 );
 
 const Generate = Command.make("GenerateSchematic", {
-  args: { bench: Bench, replace: Schema.Boolean, requires: Schema.Array(Schema.String), stored: Schema.NullOr(Schema.String) },
-}, ({ bench, replace, requires, stored }) =>
-  Effect.try(() => {
-    if (browserStorage.getItem(keys.board) !== stored) return Act.Saved({ result: "conflict", text: "" });
-    verifyDependencies(requires);
-    if (!replace && browserStorage.getItem(keys.copy) !== null) return Act.Replace();
-    const drawing = fromBoard(bench);
-    const text = draftText(drawingFile(drawing, requires));
+  args: { bench: Bench, expectedCopy: Schema.NullOr(Schema.String), requires: Schema.Array(Schema.String), stored: Schema.NullOr(Schema.String) },
+  mode: "switch",
+}, ({ bench, expectedCopy, requires, stored }) =>
+  Effect.gen(function* () {
+    const current = Effect.try(() => {
+      if (browserStorage.getItem(keys.board) !== stored) return false;
+      verifyDependencies(requires);
+      return true;
+    });
+    const boardChanged = Act.Saved({ result: "conflict", text: "" });
+    const copyChanged = Act.CopyError({ notice: "The schematic copy changed in another tab. Choose Schematic copy again to review it." });
+    if (!(yield* current)) return boardChanged;
+    const copy = yield* Effect.try(() => browserStorage.getItem(keys.copy));
+    if (copy !== expectedCopy) return copy !== null && expectedCopy === null ? Act.Replace({ expected: copy }) : copyChanged;
+
+    const drawing = yield* generateDrawing(bench);
+    const text = yield* Effect.try(() => draftText(drawingFile(drawing, requires)));
     if (!text) return Act.CopyTooLarge();
-    browserStorage.setItem(keys.copy, text);
-    location.assign(copyUrl);
+    // A second tab can change either draft or the library while layout runs.
+    if (!(yield* current)) return boardChanged;
+    const result = yield* writeDraft(keys.copy, text, expectedCopy);
+    if (result === "conflict") return copyChanged;
+    if (result === "blocked") return Act.CopyError({});
+    yield* Effect.try(() => location.assign(copyUrl));
     return Act.Copied();
-  }).pipe(Effect.orElseSucceed(() => Act.CopyError())),
+  }).pipe(Effect.orElseSucceed(() => Act.CopyError({ notice: "Could not create a schematic copy. Check browser storage and required chips, then try again." }))),
 );
 
 function key(e: Html.KeyPayload) {
@@ -110,19 +123,22 @@ export const BenchEditor = Html.component({
   name: "Breadboard", props: Workbench, model: Workbench, message: Act,
 }).make({
   init: $ => $.set($.props).run(Measure.make({ delta: 0 })),
-  subscriptions: $ => $.model.replacing || $.model.filing ? [] : [
+  subscriptions: $ => $.model.generating || $.model.replacing || $.model.filing ? [] : [
     HtmlSubscription.onDocument("keydown", key, { preventDefault: true }),
     $.model.play.last !== null && refresh,
   ],
   update: ($, act) => {
+    const next = updateBench($.model, act);
+    if (next.generating && !$.model.generating) {
+      const { bench, expectedCopy, requires, stored } = next;
+      return $.set(next).run(Generate.make({ bench, expectedCopy, requires, stored }));
+    }
+    if ($.model.generating && (act._tag === "Cancel" || act._tag === "Saved")) {
+      return $.set(next).run(Command.interrupt(Generate));
+    }
+    if ($.model.generating || $.model.replacing) return next;
     if (act._tag === "Control") return $.run(Stamp.make({ request: act.request }));
     if (act._tag === "View") return $.run(Measure.make({ delta: act.delta }));
-    if (act._tag === "Generate") {
-      if (!$.model.saved || !$.model.bench.parts.length) return $.model;
-      return $.set({ ...$.model, play: { ...$.model.play, last: null } })
-        .run(Generate.make({ bench: $.model.bench, replace: $.model.replacing, requires: $.model.requires, stored: $.model.stored }));
-    }
-    const next = updateBench($.model, act);
     if (act._tag === "Imported" || act._tag === "Locate") return $.set(next).run(Measure.make({ delta: 0 }));
     if (next.bench === $.model.bench || next.recovery) return next;
     const text = draftText(boardFile(next.bench, next.requires));
@@ -154,7 +170,7 @@ export const BenchEditor = Html.component({
           historyButton(h, "Redo", Act.Redo(), !!m.future.length),
           historyButton(h, "Clear", Act.Clear(), !empty),
           !m.bench.parts.length && m.hasCopy ? h.a.class("lesson-link").attr("href", copyUrl).children("Open copy")
-            : historyButton(h, "Schematic copy", Act.Generate(), !!m.bench.parts.length && m.saved),
+            : historyButton(h, "Schematic copy", Act.Generate(), !!m.bench.parts.length && m.saved && !m.generating && !m.replacing),
           h.a.class("lesson-link").attr("href", "./").children("First light"),
         ),
       ),
@@ -167,7 +183,7 @@ export const BenchEditor = Html.component({
         ) : null,
         h.div.class("paper-footer").children(
           h.span.class("paper-help").attr("role", "status").children(
-            m.hover ? h.strong.children(m.hover + " · ") : null, hint,
+            m.hover ? h.strong.children(m.hover + " · ") : null, m.notice || hint,
           ),
           h.div.class("zoom").children(
             h.button.attr("aria-label", "Zoom out").on("click", Act.View({ delta: -0.2 })).children("−"),
@@ -178,13 +194,15 @@ export const BenchEditor = Html.component({
         ),
       ),
       benchPanel(h, m, analysis, probing),
-      h.dialog.modal(m.replacing).attr("aria-label", "Schematic copy").on("cancel", Act.Cancel()).children(
-        h.h2.children("A board copy already exists"),
-        h.p.children("Open the existing schematic or replace it with a fresh copy of this board. Replacing it discards edits to that copy. Your hand-drawn schematic is separate."),
+      h.dialog.modal(m.generating || m.replacing).attr("aria-label", "Schematic copy").on("cancel", Act.Cancel()).children(
+        h.h2.children(m.generating ? "Creating schematic copy…" : "A board copy already exists"),
+        m.generating ? h.p.attr("role", "status").children("Placing components and routing wires.")
+          : h.p.children("Open the existing schematic or replace it with a fresh copy of this board. Replacing it discards edits to that copy. Your hand-drawn schematic is separate."),
         h.div.class("row").children(
           h.button.on("click", Act.Cancel()).children("Cancel"),
-          h.a.class("lesson-link").attr("href", copyUrl).children("Open copy"),
-          h.button.class("primary").on("click", Act.Generate()).children("Replace copy"),
+          m.generating ? h.progress.attr("aria-label", "Schematic layout")
+            : h.a.class("lesson-link").attr("href", copyUrl).children("Open copy"),
+          m.generating ? null : h.button.class("primary").on("click", Act.ConfirmReplace()).children("Replace copy"),
         ),
       ),
     );
