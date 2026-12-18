@@ -3,6 +3,7 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import { Device, type Circuit } from "./circuit.js";
 import { expandNetworks } from "./network.js";
+import { lcRate } from "./transient.js";
 import { Control, Screen, idle, playback, sweep, switched, timeStep } from "./playback.js";
 
 const Events = UiSchema.TaggedEnum({ Visible: { open: Schema.Boolean } });
@@ -106,6 +107,8 @@ function display(h: H, circuit: Circuit, m: Screen) {
           .map(p => option(p.id, p.id + " · " + p.kind)))),
     ),
     m.error ? h.div.class("wiring-note").attr("role", "alert").children(m.error) : null,
+    !m.error && m.dt * lcRate(circuit) > 0.32 ? h.div.class("wiring-note").attr("role", "status")
+      .children("Fast LC oscillations may fall between samples. Choose a shorter time per division to see the waveform.") : null,
     overloaded ? h.div.class("wiring-note").attr("role", "status")
       .children("Current limit exceeded at " + duration(overloaded.time) + " by " + overloaded.overloads!.join(", ") + ". Check series resistance.") : null,
     last ? h.section.class("scope-screen").children(

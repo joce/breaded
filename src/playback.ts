@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import type { Circuit } from "./circuit.js";
-import { simulate } from "./transient.js";
+import { lcRate, simulate } from "./transient.js";
 import { expandNetworks } from "./network.js";
 
 const sample = Schema.Struct({
@@ -34,7 +34,7 @@ export const idle: Screen = {
 export function timeStep(circuit: Circuit) {
   circuit = expandNetworks(circuit);
   const hz = Math.max(...circuit.parts.map(p => p.kind === "source" && p.generator ? p.generator.hz : 0));
-  if (hz > 0) return 1 / (100 * hz);
+  if (hz > 0) return Math.max(1e-9, Math.min(1 / (100 * hz), 0.25 / lcRate(circuit)));
   return circuit.parts.some(p => p.kind === "inductor" || (p.kind === "source" && p.pulse && p.pulse.period <= 0.01))
     ? 0.00001 : idle.dt;
 }

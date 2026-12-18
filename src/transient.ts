@@ -13,6 +13,18 @@ export type Sample = {
   readonly overloads?: readonly string[];
 };
 
+// Conservative LC angular frequency estimate. Adding inverse component
+// values allows for series capacitors and parallel inductors. It is a step
+// selection heuristic, not a prediction of the circuit's actual resonance.
+export function lcRate({ parts }: Circuit) {
+  let inverseL = 0, inverseC = 0;
+  for (const part of parts) {
+    if (part.kind === "inductor") inverseL += 1 / part.henries;
+    if (part.kind === "capacitor") inverseC += 1 / part.farads;
+  }
+  return inverseL && inverseC ? Math.sqrt(inverseL * inverseC) : 0;
+}
+
 function waveform(source: Part & { kind: "source" }, dt: number) {
   const { volts, pulse, generator } = source;
   if (Math.abs(volts) > 1000 || (pulse && Math.abs(pulse.low) > 1000)) {
@@ -85,7 +97,14 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
   // drive solve at the midpoint and reflect the stored state about it
   // (trapezoidal integration). Use backward Euler for discontinuities.
   const midpoint = smooth && inductors.length > 0;
-  const advance = prepare(branches, source.b, midpoint ? dt / 2 : dt);
+  // Limit the phase advance per trapezoid to about 1/64 radian. A slow
+  // generator can excite an LC oscillation much faster than its own cycle.
+  const substeps = midpoint ? Math.max(1, Math.ceil(dt * lcRate(circuit) * 64)) : 1;
+  if (substeps > 256) {
+    if (lcRate(circuit) * 1e-9 > 4) throw new Error("Even the minimum 1 ns step cannot resolve the LC transient. Increase L or C.");
+    throw new Error("This time step cannot resolve the LC transient. Reduce the time step or choose a shorter time per division.");
+  }
+  const advance = prepare(branches, source.b, midpoint ? dt / (2 * substeps) : dt);
   function read(nets: ReadonlyMap<string, number>) {
     return Object.fromEntries(parts.map(p => {
       const a = nets.get(p.a);
@@ -115,13 +134,25 @@ export function simulate(circuit: Circuit, dt: number, steps: number, previous?:
     // Integrate the interval just finished. At an edge, only the supply
     // and resistive network respond immediately. Capacitor voltages hold.
     const next = supply(++tick);
-    const result = advance(midpoint ? (level + next) / 2 : smooth ? next : level, volts, amps);
-    const values = read(result.volts);
     if (midpoint) {
-      for (const p of capacitors) values[p.id] = 2 * values[p.id]! - volts[p.id]!;
-      amps = Object.fromEntries(inductors.map(p => [p.id, 2 * result.amps.get(p.id)! - amps![p.id]!]));
-      volts = atEdge(next, values);
+      // Each published sample owns its state, including after JSON resume.
+      const held = { ...volts };
+      const currents = { ...amps };
+      for (let j = 1; j <= substeps; j++) {
+        const end = j === substeps ? next : supply(tick - 1 + j / substeps);
+        const result = advance((level + end) / 2, held, currents);
+        for (const p of capacitors) {
+          const v = result.volts.get(p.a)! - result.volts.get(p.b)!;
+          held[p.id] = 2 * v - held[p.id]!;
+        }
+        for (const p of inductors) currents[p.id] = 2 * result.amps.get(p.id)! - currents[p.id]!;
+        level = end;
+      }
+      amps = currents;
+      volts = atEdge(next, held);
     } else {
+      const result = advance(smooth ? next : level, volts, amps);
+      const values = read(result.volts);
       if (amps) amps = Object.fromEntries(inductors.map(p => [p.id, result.amps.get(p.id)!]));
       volts = !smooth && next !== level ? atEdge(next, values) : values;
     }
