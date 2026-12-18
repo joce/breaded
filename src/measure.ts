@@ -48,17 +48,29 @@ export function voltageAt(report: Report, net: string | undefined) {
 }
 
 /** Volts are red minus black. Branch current enters a. Positive watts are absorbed.
- * A floating terminal has no voltage reading even when the branch current is zero. */
+ * A voltage difference can be known even when both terminals float. */
 export function measure(
   circuit: Circuit, report: Report, red: string, black: string, branch: string,
   points: Readonly<Record<string, string>> = {},
 ) {
   circuit = expandNetworks(circuit);
   const reading = report.measurements;
-  const potential = (point: string) => voltageAt(report, pointNet(circuit, report, point, points));
   function difference(positive: string, negative: string) {
-    const a = potential(positive), b = potential(negative);
-    return a === null || b === null || !Number.isFinite(a - b) ? null : a - b;
+    const left = pointNet(circuit, report, positive, points);
+    const right = pointNet(circuit, report, negative, points);
+    if (!reading || !left || !right) return null;
+    const a = voltageAt(report, left), b = voltageAt(report, right);
+    if (a !== null && b !== null) return Number.isFinite(a - b) ? a - b : null;
+    // A floating island has no absolute voltage. Within it, a finite
+    // resistor carrying 0 A still has 0 V across it by Ohm's law.
+    const floating = (net: string) => report.diagnostics.some(d => d.code === "Floating" && d.net === net);
+    if (!floating(left) || !floating(right)) return null;
+    if (left === right) return 0;
+    return circuit.parts.some(part => {
+      if (part.kind !== "resistor" || reading.amps[part.id] !== 0) return false;
+      const x = circuit.connections[part.id + ".a"], y = circuit.connections[part.id + ".b"];
+      return x === left && y === right || x === right && y === left;
+    }) ? 0 : null;
   }
   const volts = difference(red, black);
   const amps = reading && Object.hasOwn(reading.amps, branch) ? reading.amps[branch] ?? null : null;

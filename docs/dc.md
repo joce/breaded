@@ -51,8 +51,12 @@ V1 delivers the power R1 and D1 consume together.
 **Open switch**. The LED goes dark and current falls to 0 mA. The model
 treats the unlit LED as another open path, so the resistor between the
 two gaps has no connection to the reference. Its pins and `D1.a` are
-**floating**. The meter cannot determine D1's voltage or power. Check
-`V1.a` against `V1.b` to see that the supply still provides 5 V.
+**floating**. The meter cannot determine D1's voltage or power.
+Move the leads to `R1.a` and `R1.b` and choose **R1** under **Branch**.
+With 0 A through the resistor,
+Ohm's law gives **0 V** across it and it dissipates **0 W**. Either pin
+alone still has an unknown voltage relative to the negative supply.
+Check `V1.a` against `V1.b` to see that the supply still provides 5 V.
 
 Close S1 again. Predict what doubling R1 will do, then select R1, enter
 `660` in **Resistance (Ω)** and choose **Apply**. The same 3 V across
