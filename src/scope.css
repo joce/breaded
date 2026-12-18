@@ -59,3 +59,17 @@
 @media (min-width: 901px) and (max-width: 1160px), (max-width: 780px) {
   .editor .toolstrip button { min-width: 46px; padding-inline: 5px; font-size: 11px }
 }
+/* Leave a usable gap between the palette and Fit even on a short canvas. */
+@media (max-width: 780px) and (max-height: 640px), (max-height: 480px) {
+  .editor .overlays { padding-block: calc(var(--top) + 5px) 5px }
+  .editor .toolstrip { flex: none; flex-wrap: nowrap; justify-content: flex-start }
+  .editor .toolstrip > * { flex: none }
+  .editor .blank-paper { padding-block: 0 }
+}
+@media (max-height: 480px) {
+  .editor .toolstrip, .editor .zoom { padding: 2px }
+  .editor .toolstrip button, .editor .zoom button { padding-block: 5px }
+  .editor .toolstrip button svg, .editor .blank-paper :is(p, div) { display: none }
+  .editor .blank-paper h2 { font-size: 17px }
+  .editor .blank-paper button { margin-top: 4px }
+}

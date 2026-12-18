@@ -140,23 +140,24 @@ export function paper(h: H, m: Sketch) {
       ),
       h.rect.attrs({ width: "100%", height: "100%", fill: "url(#grid)" }),
       h.g.attr("transform", translate(offset) + " scale(" + m.zoom + ")").children(
-        ...wires(h, m, d, names, readings),
-        ...d.junctions.map(node =>
+        // Keep the terminal group mounted when wiring inserts paths or joints.
+        h.g.children(...wires(h, m, d, names, readings)),
+        h.g.children(...d.junctions.map(node =>
           h.circle.class("joint" + (active(node.id) || m.selected === node.id ? " active" : ""))
             .attrs({ transform: translate(node.at), r: "7", tabindex: "0", role: "button", "aria-label": "Junction " + node.id })
             .on("pointerdown", onPress(node.id), capture)
-            .on("keydown", ({ key }) => key === "Enter" ? Action.Endpoint({ id: node.id }) : undefined)),
-        ...d.symbols.map(({ at, part, turn }) =>
+            .on("keydown", ({ key }) => key === "Enter" ? Action.Endpoint({ id: node.id }) : undefined))),
+        h.g.children(...d.symbols.map(({ at, part, turn }) =>
           h.g.class("component").attrs({
             transform: translate(at), tabindex: "0", role: "button", "aria-label": "Select " + part.id,
           }).on("pointerdown", onPress(part.id), capture)
             .on("keydown", ({ key }) => key === "Enter" || key === " " ? Action.Select({ id: part.id }) : undefined)
             .children(symbolGlyph(h, part, turn, (report.measurements?.amps[part.id] ?? 0) > 1e-9,
-              m.selected === part.id, report.logic?.displays?.[part.id]?.lit))),
-        ...d.symbols.flatMap(symbol => sides(symbol.part).map(side => {
+              m.selected === part.id, report.logic?.displays?.[part.id]?.lit)))),
+        h.g.children(...d.symbols.flatMap(symbol => sides(symbol.part).map(side => {
           const id = symbol.part.id + "." + side;
           return pin(h, m, id, terminal(symbol, side), !!names[id], active(id));
-        })),
+        }))),
         probes(h, m.meter, id => {
           const wire = d.wires.find(w => w.id === id);
           if (wire) {

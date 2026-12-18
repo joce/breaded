@@ -117,6 +117,64 @@ async function exerciseComputer(boardIds) {
     const strip = doc.querySelector('[aria-label="Live segments"]');
     return strip && [...strip.querySelectorAll("small")].map(n => n.textContent).join(" ") === "T · 9 R · 14 Y · 16";
   }, "three ordered display carriers in the offline editor");
+  function fitIn(frame, width, height) {
+    iframe.style.width = width + "px";
+    iframe.style.height = height + "px";
+    [...frame.querySelectorAll(".zoom button")].find(b => b.textContent === "Fit").click();
+  }
+  function unobscured(frame, selector) {
+    const top = frame.querySelector(".toolstrip").getBoundingClientRect().bottom;
+    const bottom = frame.querySelector(".paper-footer").getBoundingClientRect().top;
+    const parts = [...frame.querySelectorAll(selector)];
+    return parts.length && parts.every(part => {
+      const box = part.getBoundingClientRect();
+      return (box.height > 0 || box.width > 0) && box.top >= top && box.bottom <= bottom;
+    });
+  }
+  fitIn(doc, 640, 360);
+  await until(() => unobscured(doc, ".board-face"), "board clear of controls in landscape");
+  iframe.contentWindow.location.reload();
+  await until(() => iframe.contentDocument !== doc && iframe.contentDocument?.querySelector(".board-face") &&
+    unobscured(iframe.contentDocument, ".board-face"), "clear landscape view on reload");
+  iframe.style.width = iframe.style.height = "100%";
+  localStorage.setItem("breaded.board-copy.v1", JSON.stringify({
+    symbols: [
+      { part: { id: "V1", kind: "source", volts: 5 }, at: { x: 200, y: 200 }, turn: 0 },
+      { part: { id: "R1", kind: "resistor", ohms: 330 }, at: { x: 200, y: 400 }, turn: 0 },
+    ],
+    wires: [], junctions: [],
+  }));
+  iframe.src = "/?editor=schematic&copy=board";
+  const terminal = name => iframe.contentDocument?.querySelector('[aria-label="Terminal ' + name + '"]');
+  await until(() => terminal("V1.a") && terminal("R1.a"), "keyboard wiring fixture");
+  function activate(name, key) {
+    const pin = terminal(name);
+    pin.focus();
+    pin.dispatchEvent(new iframe.contentWindow.KeyboardEvent("keydown", { key, bubbles: true }));
+  }
+  activate("V1.a", "Enter");
+  await until(() => terminal("V1.a").classList.contains("active"), "start of wire");
+  activate("R1.a", "Enter");
+  await until(() => iframe.contentDocument.querySelector(".wirepath .copper"), "completed wire");
+  if (iframe.contentDocument.activeElement !== terminal("R1.a")) throw new Error("Focus moved after wiring");
+  const sketch = iframe.contentDocument;
+  const inspect = sketch.querySelector('[aria-label="Inspect element"]');
+  inspect.value = "V1";
+  inspect.dispatchEvent(new iframe.contentWindow.Event("input", { bubbles: true }));
+  await until(() => {
+    const top = sketch.querySelector(".toolstrip").getBoundingClientRect().bottom;
+    const bottom = sketch.querySelector(".paper-footer").getBoundingClientRect().top;
+    const a = terminal("V1.a").getBoundingClientRect();
+    const b = terminal("V1.b").getBoundingClientRect();
+    return b.x - a.x >= 119 && Math.abs(a.y + a.height / 2 - (top + bottom) / 2) < 1;
+  }, "inspector selection centered at a readable scale");
+  const circuits = sketch.querySelector('[aria-label="Example circuit"]');
+  circuits.closest("details").open = true;
+  circuits.value = [...circuits.options].find(o => o.textContent === "Charging capacitor").value;
+  circuits.form.querySelector('button[type="submit"]').click();
+  await until(() => terminal("C1.a"), "charging capacitor example");
+  fitIn(sketch, 320, 568);
+  await until(() => unobscured(sketch, ".component, .terminal, .wirepath .copper"), "schematic clear of controls in portrait");
   return { load, step, halt };
 }
 

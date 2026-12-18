@@ -28,6 +28,7 @@ export const Sketch = Schema.Struct({
   cursor: Point,
   offset: Point,
   zoom: Schema.Number,
+  minimumZoom: Schema.Number,
   notice: Schema.String,
   saved: Schema.Boolean,
 });
@@ -50,6 +51,7 @@ export const Action = UiSchema.TaggedEnum({
   Zoom: { delta: Schema.Finite, center: Point },
   Nudge: { delta: Point },
   Fit: { size: Point, top: Schema.Finite },
+  Reveal: { id: Schema.String, size: Point, top: Schema.Finite },
   View: { delta: Schema.Number },
   Saved: { result: Schema.Literals(["saved", "conflict", "blocked"]), text: Schema.String },
   Load: { drawing: Drawing },
@@ -61,7 +63,7 @@ export type Action = typeof Action.Type;
 export function start(drawing = blank()): Sketch {
   return {
     drawing, copy: false, stored: null, conflict: false, past: [], future: [], selected: "", tool: "select", drag: null, pending: null,
-    cursor: { x: 400, y: 340 }, zoom: 1, offset: { x: 0, y: 0 }, notice: "", saved: true,
+    cursor: { x: 400, y: 340 }, zoom: 1, minimumZoom: 0.25, offset: { x: 0, y: 0 }, notice: "", saved: true,
     filing: false, requires: [], recovery: false, meter: idleMeter(), custom: null, voltage: false, current: false,
   };
 }
@@ -257,6 +259,16 @@ function change(m: Sketch, msg: Action): Sketch {
     case "PlaceChip": return { ...idle, selected: "", tool: "ic", filing: false, custom: msg.chip };
     case "Tool": return { ...idle, tool: msg.tool, selected: "" };
     case "Locate": case "Select": return { ...idle, selected: msg.id };
+    case "Reveal": {
+      const item = d.symbols.find(s => s.part.id === msg.id);
+      if (!item) return m;
+      const pins = sides(item.part).map(side => terminal(item, side));
+      // Leave room for the title beyond the outermost IC pin and its incoming wires.
+      const span = (axis: "x" | "y") => 2 * Math.max(60, ...pins.map(p => Math.abs(p[axis] - item.at[axis]))) + 128;
+      const zoom = Math.min(Math.max(1, m.zoom), msg.size.x / span("x"), msg.size.y / span("y"));
+      return { ...idle, selected: msg.id, zoom, minimumZoom: Math.min(m.minimumZoom, zoom),
+        offset: { x: msg.size.x / 2 - item.at.x * zoom, y: msg.top + msg.size.y / 2 - item.at.y * zoom } };
+    }
     case "Cancel": return { ...idle, selected: "" };
     case "Endpoint": return m.meter.picking ? { ...idle, meter: clip(m.meter, msg.id) } : endpoint(m, msg.id);
     case "Down": {
@@ -306,18 +318,21 @@ function change(m: Sketch, msg: Action): Sketch {
       : { ...m, offset: minus(m.offset, msg.delta) };
     case "Pan": return { ...m, offset: plus(m.offset, msg.delta) };
     case "Zoom": {
-      const zoom = Math.max(0.25, Math.min(3, m.zoom + msg.delta));
+      // Fit can go below the manual minimum on a large board copy.
+      const zoom = Math.max(m.minimumZoom, Math.min(3, m.zoom + msg.delta));
+      if (zoom === m.zoom) return m;
       const diff = minus(msg.center, m.offset);
       return { ...m, zoom, offset: minus(msg.center, { x: diff.x * zoom / m.zoom, y: diff.y * zoom / m.zoom }) };
     }
     case "Fit": {
       const points = [...d.symbols.flatMap(s => s.part.kind === "ic"
         ? sides(s.part).map(pin => terminal(s, pin)) : [s.at]), ...d.junctions.map(j => j.at), ...d.wires.flatMap(w => w.bends)];
-      if (!points.length) return { ...m, zoom: 1, offset: { x: 0, y: 0 } };
+      if (!points.length) return { ...m, zoom: 1, minimumZoom: 0.25, offset: { x: 0, y: 0 } };
       const xs = points.map(p => p.x), ys = points.map(p => p.y);
       const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
       const zoom = Math.min(1.5, msg.size.x / (r - l + 200), msg.size.y / (b - t + 200));
-      return { ...m, zoom, offset: { x: (msg.size.x - (l + r) * zoom) / 2, y: msg.top + (msg.size.y - (t + b) * zoom) / 2 } };
+      return { ...m, zoom, minimumZoom: Math.min(0.25, zoom),
+        offset: { x: (msg.size.x - (l + r) * zoom) / 2, y: msg.top + (msg.size.y - (t + b) * zoom) / 2 } };
     }
   }
 }

@@ -365,7 +365,8 @@ export function inspector(h: H, m: Sketch, circuit: Circuit, report: Report, nam
       .children(m.notice || (m.conflict ? "This drawing changed in another tab. Your edits here are unsaved. Reload to see the newer draft."
         : "Unsaved. Keep this tab open until browser storage is available.")) : null,
     empty ? null : h.select.attr("aria-label", "Inspect element").value(selected)
-      .on("input", ({ value }) => Action.Select({ id: value })).children(
+      .on("input", ({ value }) => drawing.symbols.some(s => s.part.id === value)
+        ? Action.Locate({ id: value }) : Action.Select({ id: value })).children(
         h.option.attr("value", "").children("Circuit overview"),
         ...drawing.symbols.map(({ part }) => option(part.id, part.kind === "ic" ? partNumber(part) : labels[part.kind])),
         ...drawing.junctions.map(({ id }) => option(id, "Junction")),
