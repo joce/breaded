@@ -51,8 +51,8 @@ export function paperSize() {
   const top = document.querySelector(".editor .toolstrip")?.getBoundingClientRect().bottom;
   const bottom = document.querySelector(".editor .paper-footer")?.getBoundingClientRect().top;
   const x = Math.max(120, width);
-  return top && bottom && bottom > top
-    ? { top, size: { x, y: Math.max(120, bottom - top) } }
+  return top !== undefined && bottom !== undefined
+    ? { top, size: { x, y: Math.max(1, Math.min(height, bottom) - top) } }
     : { top: 120, size: { x, y: Math.max(120, height - 200) } };
 }
 

@@ -158,7 +158,8 @@ function resize(m: Workbench, size: Point, delta: number, toolbarBottom = 120) {
   }
   for (const { at, turn } of m.bench.boards) bound(at, turn % 2 ? 210 : 350, turn % 2 ? 350 : 210);
   for (const wire of m.bench.jumpers) for (const p of wire.bends) bound(p);
-  const zoom = Math.min(1.4, (size.x - 40) / (right - left), (size.y - 40) / (bottom - top));
+  const available = (span: number) => span - Math.min(40, span / 5);
+  const zoom = Math.min(1.4, available(size.x) / (right - left), available(size.y) / (bottom - top));
   return adjust(Math.max(0.01, zoom), { x: (left + right) / 2, y: (top + bottom) / 2 });
 }
 

@@ -117,6 +117,26 @@ async function exerciseComputer(boardIds) {
     const strip = doc.querySelector('[aria-label="Live segments"]');
     return strip && [...strip.querySelectorAll("small")].map(n => n.textContent).join(" ") === "T · 9 R · 14 Y · 16";
   }, "three ordered display carriers in the offline editor");
+  function fitIn(frame, width, height) {
+    iframe.style.width = width + "px";
+    iframe.style.height = height + "px";
+    [...frame.querySelectorAll(".zoom button")].find(b => b.textContent === "Fit").click();
+  }
+  function unobscured(frame, selector) {
+    const top = frame.querySelector(".toolstrip").getBoundingClientRect().bottom;
+    const bottom = frame.querySelector(".paper-footer").getBoundingClientRect().top;
+    const parts = [...frame.querySelectorAll(selector)];
+    return parts.length && parts.every(part => {
+      const box = part.getBoundingClientRect();
+      return (box.height > 0 || box.width > 0) && box.top >= top && box.bottom <= bottom;
+    });
+  }
+  fitIn(doc, 640, 360);
+  await until(() => unobscured(doc, ".board-face"), "board clear of controls in landscape");
+  iframe.contentWindow.location.reload();
+  await until(() => iframe.contentDocument !== doc && iframe.contentDocument?.querySelector(".board-face") &&
+    unobscured(iframe.contentDocument, ".board-face"), "clear landscape view on reload");
+  iframe.style.width = iframe.style.height = "100%";
   localStorage.setItem("breaded.board-copy.v1", JSON.stringify({
     symbols: [
       { part: { id: "V1", kind: "source", volts: 5 }, at: { x: 200, y: 200 }, turn: 0 },
@@ -148,6 +168,13 @@ async function exerciseComputer(boardIds) {
     const b = terminal("V1.b").getBoundingClientRect();
     return b.x - a.x >= 119 && Math.abs(a.y + a.height / 2 - (top + bottom) / 2) < 1;
   }, "inspector selection centered at a readable scale");
+  const circuits = sketch.querySelector('[aria-label="Example circuit"]');
+  circuits.closest("details").open = true;
+  circuits.value = [...circuits.options].find(o => o.textContent === "Charging capacitor").value;
+  circuits.form.querySelector('button[type="submit"]').click();
+  await until(() => terminal("C1.a"), "charging capacitor example");
+  fitIn(sketch, 320, 568);
+  await until(() => unobscured(sketch, ".component, .terminal, .wirepath .copper"), "schematic clear of controls in portrait");
   return { load, step, halt };
 }
 
