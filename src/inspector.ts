@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html";
-import { pulseSummary } from "./component-labels.js";
+import { pulseSummary, resistorMarking } from "./component-labels.js";
 import { resistance, type Circuit, type Device, type Report } from "./circuit.js";
 import { format, instruments, scaled, troubleshooting } from "./multimeter.js";
 import { Action, type Sketch } from "./sketch.js";
@@ -184,9 +184,11 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
     ),
   );
   if (part.kind === "resistor") {
+    const marking = resistorMarking(part);
     return h.div.children(setting,
       h.details.class("tolerance").children(
-        h.summary.children("Tolerance" + (part.deviation ? " · " + Number((100 * part.deviation).toPrecision(6)) + "%" : "")),
+        h.summary.children(marking.summary),
+        h.p.children(marking.range),
         h.form.key(JSON.stringify(part)).on("submit", ({ fields }) => {
           const deviation = Number(fields.deviation) / 100;
           return Math.abs(deviation) <= 0.5 ? configure({ ...part, deviation }) : undefined;
@@ -195,7 +197,8 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
           h.button.class("primary").attr("type", "submit").children("Apply deviation"),
         ),
       ),
-      part.deviation ? h.p.children("Effective resistance · " + Number(resistance(part).toPrecision(8)) + " Ω") : null,
+      part.deviation ? h.p.children("Effective resistance · " + Number(resistance(part).toPrecision(14)) + " Ω") : null,
+      marking.outside ? h.p.attr("role", "alert").children("Outside the gold band’s ±5% tolerance.") : null,
     );
   }
   if (part.kind !== "source") return setting;

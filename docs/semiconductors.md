@@ -81,10 +81,11 @@ still trace to the same components.
 
 ## Tolerance, overload and repair
 
-- Select R1 in the amplifier. Expand **Tolerance**, enter a deviation of
+- Select R1 in the amplifier. Expand **Deviation**, enter a deviation of
   5% and apply it. The nominal value stays at 2000 Ω and the simulation
   uses 2100 Ω. Predict how this affects collector voltage. Try −5% next.
-  The deviation is a reproducible choice from −50% to +50%. Zero restores
+  A gold band marks a ±5% tolerance. Try +10% to simulate a part outside
+  its marked range. Deviation is a reproducible choice from −50% to +50%. Zero restores
   nominal operation. The JSON field `deviation` is a fraction.
 - In Q1's **Model parameters**, set the collector limit to 1 mA and
   apply the model. The nominal example exceeds this limit. Warnings
