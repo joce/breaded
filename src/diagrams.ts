@@ -86,7 +86,8 @@ const contacts = Object.keys(holeNets(false)).map(hole => {
 
 export function breadboard(h: H, reading: Experiment, guide: boolean, selected: string | null, interactive = true) {
   const { project: p, lit, amps } = reading;
-  const { line, dot, label, box, action } = draw(h, interactive);
+  // While measuring, only the separate circuit controls may edit the circuit.
+  const { line, dot, label, box, action } = draw(h, interactive && !selected);
   const red = "#db443b";
   const dark = "#303a45";
   const green = "#078769";
@@ -136,11 +137,6 @@ export function breadboard(h: H, reading: Experiment, guide: boolean, selected: 
     wire("M440 208H560", blue),
     wire("M600 188V146", dark),
     resistor(h, p.ohms),
-    // Part controls above this layer keep their click handlers during probing.
-    selected ? h.g.class("probes").children(
-      ...contacts.map(({ hole, x, y }) => box(x - 10, y - 10, 20, 20, "transparent")
-        .attr("data-hole", hole).on("click", Message.Probe({ hole }))),
-    ) : null,
     action("Toggle slide switch", Message.ToggleSwitch()).children(
       box(219, 220, 82, 45, "#777f7c", 5).class("part"),
       box(219, 220, 82, 41, "#393f41", 5),
@@ -161,6 +157,10 @@ export function breadboard(h: H, reading: Experiment, guide: boolean, selected: 
     tag(212, p.closed ? "S1  ON" : "S1  OFF", 82),
     tag(360, "R1  " + p.ohms + " Ω", 110),
     tag(580, "D1", 46),
+    selected ? h.g.class("probes").children(
+      ...contacts.map(({ hole, x, y }) => box(x - 10, y - 10, 20, 20, "transparent")
+        .attr("data-hole", hole).on("click", Message.Probe({ hole }))),
+    ) : null,
     selected ? h.g.attr("pointer-events", "none").children(
       ...contacts.filter(({ hole }) => nets[hole] === nets[selected]).map(({ hole, x, y }) =>
         hole === selected

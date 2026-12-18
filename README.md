@@ -81,6 +81,7 @@ holes are linked. Click the switch or the LED in either drawing to open
 the loop or reverse polarity. Reset restores the example in the current view.
 
 Turn on **Probe voltage** and click a hole, or choose one from the list.
+While probing, use **Circuit controls** to flip the LED or toggle the switch.
 Compare `c17` (the resistor output), `top-3` (the return rail) and `j1`
 (a floating strip). The rings show the contacts linked by strips and
 jumpers. Two separate groups can have equal voltage.

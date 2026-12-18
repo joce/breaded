@@ -110,7 +110,7 @@ function explain(h: H, reading: Experiment) {
     message = "Current needs a complete path back to the supply. With the switch open, no current flows. The LED’s unconnected side has no defined voltage in this model.";
   } else if (p.reversed) {
     title = "The LED is backwards";
-    message = "This model lets current pass in only one direction. Click the LED to turn it around. Reverse breakdown is outside this model.";
+    message = "This model lets current pass in only one direction. Choose Reversed under Circuit controls to turn the LED around. Reverse breakdown is outside this model.";
   } else if (!lit) {
     title = "The supply is too low";
     message = "This simplified LED needs more than 2 V across the series circuit to pass current. Try increasing the supply voltage.";

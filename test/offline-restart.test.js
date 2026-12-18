@@ -36,6 +36,20 @@ async function exerciseComputer(boardIds) {
     row.textContent.startsWith("Across " + part) && row.querySelector("strong")?.textContent === value);
   await until(() => current() === "6.00 mA", "a custom First light circuit");
   const practiceButton = name => [...lesson.querySelectorAll("button")].find(b => b.textContent.trim() === name);
+  practiceButton("Probe voltage").click();
+  await until(() => lesson.querySelector(".probes"), "voltage targets");
+  for (const hole of ["B1.g23", "B1.g9"]) {
+    // Hit-test through the LED and switch just as a pointer would.
+    const target = lesson.querySelector('[data-hole="' + hole + '"]');
+    const r = target.getBoundingClientRect();
+    const hit = lesson.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (hit !== target) throw new Error("Part intercepts probe at " + hole);
+    hit.dispatchEvent(new iframe.contentWindow.MouseEvent("click", { bubbles: true }));
+    await until(() => lesson.querySelector('[aria-label="Probe hole"]').value === hole, "probe at " + hole);
+    if (current() !== "6.00 mA") throw new Error("Probing changed the circuit");
+  }
+  practiceButton("Probe voltage").click();
+  await until(() => lesson.querySelector('.board [aria-label="Reverse the LED"]'), "part controls after probing");
   practiceButton("Practice").click();
   await until(() => practiceButton("Half as much") && current() === "9.09 mA", "fresh practice circuit");
   practiceButton("Half as much").click();
