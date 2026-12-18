@@ -188,10 +188,12 @@ explains physical connections and headless simulation.
 
 ## Turn a board into a schematic
 
-On the breadboard, choose **Schematic copy**. Select a symbol in the new
-drawing to see the original board and hole for each pin. Change the
-resistance and compare the current with **Back to board**. The physical
-layout and your hand-drawn schematic each keep their own draft.
+On the breadboard, choose **Schematic copy**. Breaded places the symbols
+and routes wires locally, even offline. You can cancel while it works.
+Select a symbol in the editable drawing to see the original board and
+hole for each pin. Change the resistance and compare the current with
+**Back to board**. The physical layout and your hand-drawn schematic
+each keep their own draft.
 
 Breaded keeps one generated copy per browser origin. On subsequent visits,
 **Open copy** resumes your edits. **Replace copy** discards them and

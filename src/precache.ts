@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
@@ -10,6 +10,10 @@ const worker = fileURLToPath(new URL("./cache-worker.js", import.meta.url));
 
 // Run after the site build so cache entries use Vite's final asset names.
 await Effect.runPromise(Effect.gen(function* () {
+  // Keep the bundled layout engine's notice available in the offline build.
+  const license = yield* Effect.tryPromise(() => readFile(new URL(import.meta.resolve("elkjs/LICENSE.md")), "utf8"));
+  yield* Effect.tryPromise(() => writeFile(join(web, "elkjs-license.txt"),
+    "elkjs · Copyright TypeFox and others\nSource: https://github.com/kieler/elkjs\n\n" + license));
   const entries = yield* Effect.tryPromise(() => readdir(web, { recursive: true, withFileTypes: true }));
   const files = entries.filter(entry => entry.isFile())
     .map(entry => relative(web, join(entry.parentPath, entry.name)))

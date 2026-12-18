@@ -1,7 +1,50 @@
-import { analyzeBench, baseHole, holePosition, occupiedHoles, type Bench, type Mounted } from "./bench.js";
+import { Equal } from "effect";
+import { traceBench, baseHole, holePosition, occupiedHoles, type Bench, type Mounted } from "./bench.js";
 import { sides, type Side } from "./circuit.js";
 import { isDisplay, symbolExtent } from "./packages.js";
-import { terminal, type Drawing, type Node, type SymbolPart, type Wire } from "./drawing.js";
+import { nets, nextDrawingId, terminal, type Drawing, type Node, type SymbolPart, type Wire } from "./drawing.js";
+
+type Pins = Readonly<Record<string, string>>;
+
+/** Require an exact bijection of electrical nets, independent of generated names.
+ * A lone lead needs its strip too, or compilation would drop the connection. */
+export function preservesConnections(drawing: Drawing, pins: Pins): boolean {
+  const traced = nets(drawing);
+  const physical = new Map<string, string>(), schematic = new Map<string, string>();
+  const single = new Set<string>();
+  for (const [pin, strip] of Object.entries(pins)) {
+    const net = traced[pin];
+    if (!net || physical.has(net) && physical.get(net) !== strip
+      || schematic.has(strip) && schematic.get(strip) !== net) return false;
+    if (physical.has(net)) single.delete(net);
+    else single.add(net);
+    physical.set(net, strip);
+    schematic.set(strip, net);
+  }
+  for (const j of drawing.junctions) {
+    const net = traced[j.id];
+    if (!net || !physical.has(net)) return false;
+    if (j.strip !== undefined) {
+      if (physical.get(net) !== j.strip) return false;
+      single.delete(net);
+    }
+  }
+  return single.size === 0;
+}
+
+function originalHoles(item: Mounted) {
+  const { part, a, b } = item;
+  return part.kind === "ic" ? { a, b, holes: occupiedHoles(item) }
+    : part.kind === "npn" ? { a, b, base: baseHole(item) } : { a, b };
+}
+
+/** Validate a worker's reply against the board before replacing a saved draft. */
+export function matchesBoard(drawing: Drawing, bench: Bench): boolean {
+  return drawing.symbols.length === bench.parts.length && drawing.symbols.every(({ part, origin }, i) => {
+    const item = bench.parts[i]!;
+    return Equal.equals(part, item.part) && Equal.equals(origin, originalHoles(item));
+  }) && preservesConnections(drawing, traceBench(bench).pins);
+}
 
 type Contact = { item: Mounted; side: Side; pin: string; opposite: string };
 
@@ -27,9 +70,13 @@ function series(
   }
 }
 
-/** Make a detached drawing from the traced nets. Keep display reading order. */
+/** Synchronous compact series layout and guaranteed track layout for fallback. */
 export function fromBoard(bench: Bench): Drawing {
-  const { pins } = analyzeBench(bench);
+  return prepareConversion(bench).drawing;
+}
+
+export function prepareConversion(bench: Bench) {
+  const { pins } = traceBench(bench);
   const ordered = bench.parts.toSorted((a, b) => a.part.id < b.part.id ? -1 : a.part.id > b.part.id ? 1 : 0);
   const display = (p: Mounted) => p.part.kind === "ic" && isDisplay(p.part.chip);
   const screens = ordered.filter(display).map(item => {
@@ -50,18 +97,9 @@ export function fromBoard(bench: Bench): Drawing {
   }
 
   const symbols: SymbolPart[] = [], junctions: Node[] = [], wires: Wire[] = [];
-  const reserved = new Set(parts.map(item => item.part.id));
-  const counters = { J: 0, W: 0 };
-  function nextId(prefix: "J" | "W") {
-    let n = counters[prefix] + 1;
-    while (reserved.has(prefix + n)) n++;
-    counters[prefix] = n;
-    return prefix + n;
-  }
-  function place({ part, a, b }: Mounted, x: number, y: number, turn: number) {
-    const origin = part.kind === "ic" ? { a, b, holes: occupiedHoles({ part, a, b }) }
-      : part.kind === "npn" ? { a, b, base: baseHole({ part, a, b }) } : { a, b };
-    const symbol = { part: { ...part }, origin, at: { x, y }, turn };
+  const nextId = nextDrawingId(parts);
+  function place(item: Mounted, x: number, y: number, turn: number) {
+    const symbol = { part: { ...item.part }, origin: originalHoles(item), at: { x, y }, turn };
     symbols.push(symbol);
     return symbol;
   }
@@ -131,5 +169,6 @@ export function fromBoard(bench: Bench): Drawing {
   // Preserve the original stamp order for numerical solves and diagnostics.
   // Only the visual arrangement needs the sorted and path traversal orders.
   const byId = new Map(symbols.map(symbol => [symbol.part.id, symbol]));
-  return { symbols: bench.parts.map(item => byId.get(item.part.id)!), junctions, wires };
+  const drawing: Drawing = { symbols: bench.parts.map(item => byId.get(item.part.id)!), junctions, wires };
+  return { drawing, pins, series: !!loop, displays: screens.map(s => s.item.part.id) };
 }

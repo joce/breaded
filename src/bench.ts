@@ -65,7 +65,7 @@ export function occupiedHoles(item: Mounted): readonly string[] {
   return part.kind === "npn" ? [a, baseHole(item), b] : [a, b];
 }
 
-function trace({ boards, parts, jumpers }: Bench) {
+export function traceBench({ boards, parts, jumpers }: Bench) {
   // The tracer checks board and package IDs. Jumpers are also selectable.
   const ids = new Set([...boards.map(board => board.id), ...parts.map(item => item.part.id)]);
   for (const { id } of jumpers) {
@@ -91,12 +91,12 @@ function trace({ boards, parts, jumpers }: Bench) {
 
 export function checkBench(input: unknown): Bench {
   const bench = Schema.decodeUnknownSync(Bench)(input, { onExcessProperty: "error" });
-  trace(bench);
+  traceBench(bench);
   return bench;
 }
 
 export function compileBench(bench: Bench) {
-  const { holes, pins } = trace(bench);
+  const { holes, pins } = traceBench(bench);
   const commands: Edit[] = bench.parts.map(({ part }) => ({ _tag: "Place", part }));
   // Even an isolated lead is connected to its strip and can be probed.
   for (const [pin, net] of Object.entries(pins)) commands.push({ _tag: "Wire", pin, net });

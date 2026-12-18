@@ -3,9 +3,8 @@ import { Effect, Schema } from "effect";
 import { Id } from "./identity.js";
 import { traceBoard } from "./board.js";
 import { analyzeBench } from "./bench.js";
-import { boardFile, drawingFile, printFile, readBoard, readDrawing } from "./portable.js";
+import { boardFile, draftText, drawingFile, printFile, readBoard, readDrawing } from "./portable.js";
 import { stepClock } from "./timepiece.js";
-import { fromBoard } from "./convert.js";
 import { edit, emptyCircuit, inspect } from "./circuit.js";
 import { compileDrawing, nets } from "./drawing.js";
 import { wireReadings } from "./wire-readings.js";
@@ -112,12 +111,16 @@ const run = Effect.gen(function* () {
   });
   if (mode === "--trace") return yield* attempt(() => traceBoard(JSON.parse(input)));
   if (mode === "--bench") return yield* attempt(() => analyzeBench(readBoard(JSON.parse(input)).data));
-  if (mode === "--convert") return yield* attempt(() => {
-    const value = JSON.parse(input);
-    const { data, requires } = readBoard(value);
-    const drawing = fromBoard(data);
-    return value.kind === "board" ? drawingFile(drawing, requires) : drawing;
-  });
+  if (mode === "--convert") {
+    const value = yield* attempt(() => JSON.parse(input));
+    const { data, requires } = yield* attempt(() => readBoard(value));
+    const { autoPlace } = yield* Effect.promise(() => import("./layout.js"));
+    const drawing = yield* autoPlace(data);
+    if (value.kind !== "board") return drawing;
+    const file = drawingFile(drawing, requires);
+    if (!draftText(file)) return yield* Effect.fail(new Error("The schematic exceeds 2 MiB or 24,000 elements. Simplify the board first."));
+    return Buffer.from(printFile(file));
+  }
   if (mode === "--wires" || mode === "--schematic") return yield* attempt(() => {
     const drawing = readDrawing(JSON.parse(input)).data;
     const circuit = compileDrawing(drawing);
@@ -137,7 +140,7 @@ const run = Effect.gen(function* () {
   return yield* attempt(() => evaluate(parseProject(input)));
 });
 
-Effect.runSync(run.pipe(Effect.match({
+await Effect.runPromise(run.pipe(Effect.match({
   onSuccess: result => Buffer.isBuffer(result) ? process.stdout.write(result) : console.log(JSON.stringify(result, null, 2)),
   onFailure: error => {
     console.error(error.message);
