@@ -72,20 +72,20 @@ function clearance(h: H, d: Drawing, names: Readonly<Record<string, string>>, li
 function wires(h: H, m: Sketch, d: Drawing, names: Readonly<Record<string, string>>, readings: readonly WireReading[]) {
   const active = names[m.selected];
   const peak = m.voltage ? readings.reduce((v, r) => Math.max(v, Math.abs(r.volts ?? 0)), 0) : 0;
-  return d.wires.map((w, index) => {
+  function paint(index: number) {
+    const w = d.wires[index]!;
     const line = path(d, w);
     const { volts, amps } = readings[index] ?? { volts: null, amps: null };
     const tint = !m.voltage ? "" : volts === null ? " tinted unknown" : " tinted";
     const gap = clearance(h, d, names, line, index);
+    const insulation = h.polyline.class("insulation").attrs({ points: points(line), stroke: "#eff3ef", "stroke-width": "10" });
+    const underlay = gap ? h.g.attr("mask", gap.url).children(insulation) : insulation;
     const strokes = [
-      // The underlay makes insulated crossings distinct from junction dots.
-      h.polyline.class("insulation").attrs({ points: points(line), stroke: "#eff3ef", "stroke-width": "10" }),
       h.polyline.class("copper").attrs({ points: points(line),
         stroke: !m.voltage ? "#146c57" : volts === null ? "#79877e" : potential(volts, peak) }),
       m.current && amps ? flow(h, amps < 0 ? line.toReversed() : line) : null,
     ];
-    return h.g.class("wirepath" + tint + (active === names[w.id] ? " active" : "")).children(
-      gap?.mask ?? null,
+    const wire = h.g.children(
       ...(gap ? [h.g.attr("mask", gap.url).children(...strokes)] : strokes),
       ...hits(line, gap?.holes).map(({ a, b, index: i }) =>
         h.line.attrs({
@@ -96,6 +96,19 @@ function wires(h: H, m: Sketch, d: Drawing, names: Readonly<Record<string, strin
         h.rect.class("bend").attrs({ x: "-5", y: "-5", width: "10", height: "10", transform: translate(p) })
           .on("pointerdown", onPress(w.id, -i - 1), capture)) : []),
     );
+    return { mask: gap?.mask ?? null, underlay, wire, tint };
+  }
+  // Paint a whole net's insulation before its conductors. Otherwise a
+  // coincident segment can punch a gap in a branch leaving the same pin.
+  const groups = new Map<string, ReturnType<typeof paint>[]>();
+  for (const [index, w] of d.wires.entries()) {
+    const net = names[w.id]!;
+    if (!groups.has(net)) groups.set(net, []);
+    groups.get(net)!.push(paint(index));
+  }
+  return Array.from(groups, ([net, group]) => {
+    const style = "wirepath" + group[0]!.tint + (active === net ? " active" : "");
+    return h.g.class(style).children(...group.map(w => w.mask), ...group.map(w => w.underlay), ...group.map(w => w.wire));
   });
 }
 

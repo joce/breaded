@@ -86,7 +86,7 @@ test("an unrelated wire leaves clearance around a junction, including its curren
       for (const layer of ["insulation", "copper", ...(root.model().current ? ["flow-dots"] : [])]) {
         const strokes = root.all(Locator.className(layer));
         const gapped = strokes.filter(s =>
-          cutouts(root, s).some(c => +c.cx === 320 && +c.cy === 320 && +c.r > radius));
+          cutouts(root, s).some(c => c.fill === "black" && +c.cx === 320 && +c.cy === 320 && +c.r > radius));
         assert.equal(strokes.length, 3);
         assert.equal(gapped.length, crossed ? 1 : 0, layer);
         if (crossed) assert.match(gapped[0].attrs.points, /200,320/);
@@ -108,5 +108,45 @@ test("an unrelated wire leaves clearance around a junction, including its curren
       yield* ui.fire(dot, "pointerdown", { button: 0, x: 320, y: from });
       yield* ui.fire(Locator.tag("svg"), "pointerup", { x: 320, y: to });
       check(to === 320);
+    }
+  }));
+
+test("overlapping leads to parallel resistors keep both branches continuous and selectable", () =>
+  onPaper({
+    symbols: [source, resistor("R1", 400, 280), resistor("R2", 400, 380)],
+    junctions: [{ id: "J1", at: point(520, 280) }],
+    // Interleave the return so grouping the wires must preserve their original readings.
+    wires: [
+      wire("W1", "V1.a", "R1.a", point(200, 280)),
+      wire("W3", "V1.b", "J1", point(520, 220)),
+      wire("W2", "V1.a", "R2.a", point(200, 380)),
+      wire("W4", "J1", "R1.b"), wire("W5", "R2.b", "J1", point(520, 380)),
+    ],
+  }, function* (ui) {
+    const { root } = ui;
+    const branches = ["200,220 200,280 340,280", "200,220 200,380 340,380"];
+    function check() {
+      const layers = root.all(Locator.tag("polyline")).map(p => p.attrs)
+        .filter(p => p.class === "insulation" || p.class === "copper");
+      const shared = layers.filter(p => branches.includes(p.points));
+      assert.deepEqual(shared.map(p => p.class), ["insulation", "insulation", "copper", "copper"]);
+      assert.deepEqual(shared.slice(2).map(p => p.points).sort(), branches);
+      // A different net still needs its own insulating pass over the first.
+      assert.ok(layers.findIndex(p => p.class === "copper") < layers.findLastIndex(p => p.class === "insulation"));
+    }
+    check();
+    yield* overlays(root);
+    check();
+    const colors = root.all(Locator.className("copper")).map(p => p.attrs);
+    const tint = path => colors.find(p => p.points === path).stroke;
+    assert.equal(tint(branches[0]), tint(branches[1]));
+    assert.notEqual(tint(branches[0]), tint("320,220 520,220 520,280"));
+    const flows = root.all(Locator.className("flow-dots")).map(p => p.attrs.points);
+    assert.deepEqual(flows.filter(p => p.startsWith("200,220 ")).sort(), branches);
+    assert.ok(flows.includes("520,280 520,220 320,220"));
+    for (const [y, id] of [[280, "W1"], [380, "W2"]]) {
+      const line = Locator.and(Locator.tag("line"), Locator.attr("x2", "340"), Locator.attr("y2", String(y)));
+      yield* ui.fire(line, "pointerdown", { button: 0, x: 300, y });
+      assert.equal(root.model().selected, id);
     }
   }));
