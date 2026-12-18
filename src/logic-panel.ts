@@ -390,7 +390,7 @@ export const Analyzer = Html.component({
     h.button.on("click", Event.Open()).children("Open logic analyzer"),
     h.p.children(hasTimer(h.props.circuit)
       ? "Measure the clock or send a single pulse. The meter shows startup values."
-      : "Step through signal changes. The meter holds pulse sources high."),
+      : "Step through signal changes. The meter holds each pulse at its starting voltage."),
     h.dialog.class("scope").modal(m.open).attr("aria-label", "Logic analyzer").on("cancel", Event.Close())
       .children(m.open ? display(h, h.props.circuit, m) : null),
   ),

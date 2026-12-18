@@ -157,7 +157,7 @@ export const Scope = Html.component({
     h.button.on("click", Control.Open()).children("Open oscilloscope"),
     h.p.children(h.props.circuit.parts.some(p => p.kind === "source" && p.generator)
       ? "The meter uses the DC offset. Watch the generated signal on the scope."
-      : "The meter shows steady DC at the high supply level. The scope follows the signal over time."),
+      : "The meter holds each pulse at its starting voltage. The scope follows the signal over time."),
     h.dialog.class("scope").modal(m.open).attr("aria-label", "Oscilloscope").on("cancel", Control.Close())
       .children(m.open ? display(h, h.props.circuit, m) : null),
   ),
