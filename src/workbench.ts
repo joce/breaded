@@ -8,6 +8,7 @@ import { canConfigure, ChipChoice, Device } from "./circuit.js";
 import { defaultDevice, unusedId } from "./sketch.js";
 import { Meter, clip, idleMeter } from "./measure.js";
 import { Playback, Transport, elapsed, stepClock, stopped } from "./timepiece.js";
+import { invalidClockTime } from "./clock.js";
 
 const Tool = Schema.Literals(["select", "pan", "source", "switch", "resistor", "led", "capacitor", "inductor", "diode", "npn", "ic", "jumper", "move", "from", "to"]);
 export type Tool = typeof Tool.Type;
@@ -190,7 +191,8 @@ function step(m: Workbench, act: Act): Workbench {
     case "ClockAt": {
       if (m.filing || (act.request === "tick" && m.play.last === null)) return m;
       const { ticks, next } = elapsed(m.play, act.request, act.now);
-      if (!ticks) return act.request === "tick" ? m : { ...m, play: next };
+      if (!ticks) return act.request === "tick" ? m : { ...m, play: next,
+        notice: act.request === "run" && m.notice === invalidClockTime ? "" : m.notice };
       const { bench } = stepClock(b, ticks);
       return { ...m, bench, play: next, notice: "", future: [],
         past: m.play.checkpoint ? [...past.slice(-49), b] : past };

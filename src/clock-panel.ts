@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import type { Circuit, Report } from "./circuit.js";
-import { advanceClock, isClock } from "./clock.js";
+import { advanceClock, invalidClockTime, isClock } from "./clock.js";
 import { sevenSegment } from "./segment-art.js";
 import { clockFace } from "./timepiece.js";
 import { Act, type Workbench } from "./workbench.js";
@@ -10,6 +10,7 @@ import { Act, type Workbench } from "./workbench.js";
 export function clockPanel(h: Html.H<Act>, m: Workbench, circuit: Circuit, report: Report) {
   if (!isClock(circuit)) return null;
   const running = m.play.last !== null;
+  const invalid = !running && m.notice === invalidClockTime;
   const { displays, face } = clockFace(m.bench, report);
   const note = (message: string) => h.p.class("wiring-note").children(message);
   let snapshot;
@@ -37,9 +38,11 @@ export function clockPanel(h: Html.H<Act>, m: Workbench, circuit: Circuit, repor
     ),
     running ? h.p.children("Pause to set the time. Opening the analyzer or editing a wire pauses the clock.") :
       h.form.on("submit", ({ fields }) => Act.ClockSet({ value: String(fields.time ?? "").trim() })).children(
-        h.input.attrs({ name: "time", "aria-label": "24-hour time", placeholder: "HH:MM:SS", autocomplete: "off", required: "" }),
+        h.input.attrs({ name: "time", "aria-label": "24-hour time", placeholder: "HH:MM:SS", autocomplete: "off", required: "",
+          ...(invalid ? { "aria-invalid": "true", "aria-describedby": "clock-time-error" } : {}) }),
         h.button.attr("type", "submit").children("Set time"),
       ),
+    invalid ? h.p.class("wiring-note").attrs({ id: "clock-time-error", role: "alert" }).children(invalidClockTime) : null,
     h.details.children(h.summary.children("Trace a missed carry"),
       h.p.children("In the 24-hour clock example, pause and set 12:34:59. Find SecondCarry in Inspect item and delete it. Step one second. Which pair failed to advance?"),
       h.p.children("Undo the step and the deletion. Step again. Follow pin 4 on Seconds to pin 1 on Minutes.")),
