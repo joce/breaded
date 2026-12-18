@@ -4,6 +4,7 @@ import { format, instruments, scaled, troubleshooting } from "./multimeter.js";
 import { Action, type Sketch } from "./sketch.js";
 import { microfarads } from "./symbols.js";
 import { Scope } from "./scope.js";
+import { compatibleStep } from "./playback.js";
 import { Sweep, canSweep } from "./ac-panel.js";
 import { modelName } from "./library.js";
 import { expandNetworks } from "./network.js";
@@ -239,6 +240,8 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
     field("low", "Low voltage (V)", pulse.low),
     field("period", "Period (ms)", Number((pulse.period * 1000).toPrecision(12)), { min: "0.000002" }),
     field("duty", "Time high (%)", Number((pulse.duty * 100).toPrecision(12)), { min: "0.001", max: "99.999" }),
+    hasScope(expandNetworks(circuit).parts) && compatibleStep(circuit) === undefined ? h.p.attr("role", "alert")
+      .children("No available oscilloscope scale fits all signals. Try a 20 ms period at 50% duty.") : null,
     h.div.class("row").children(
       h.button.class("primary").attr("type", "submit").children("Apply pulse"),
       h.button.attr("type", "button").on("click", configure({ kind: "source", volts: part.volts, id: part.id })).children("Use DC"),
@@ -310,13 +313,16 @@ function readings(h: H, m: Sketch, circuit: Circuit, report: Report, part: Devic
   );
 }
 
+function hasScope(parts: Circuit["parts"]) {
+  return !parts.some(p => p.kind === "ic") && parts.some(p => p.kind === "capacitor" || p.kind === "inductor" ||
+    p.kind === "diode" || p.kind === "npn" || (p.kind === "source" && p.generator));
+}
+
 export function analyzers<M>(h: Html.H<M>, circuit: Circuit, onEmit: (event: { open: boolean }) => M) {
   const { parts } = expandNetworks(circuit);
   if (parts.some(p => p.kind === "ic")) return Analyzer(h, { props: { circuit }, onEmit });
-  const scope = parts.some(p => p.kind === "capacitor" || p.kind === "inductor" || p.kind === "diode" ||
-    p.kind === "npn" || (p.kind === "source" && p.generator));
   return h.div.children(
-    scope ? Scope(h, { props: { circuit }, onEmit }) : null,
+    hasScope(parts) ? Scope(h, { props: { circuit }, onEmit }) : null,
     canSweep(circuit) ? Sweep(h, { props: { circuit }, onEmit }) : null,
   );
 }

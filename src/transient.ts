@@ -25,6 +25,16 @@ export function lcRate({ parts }: Circuit) {
   return inverseL && inverseC ? Math.sqrt(inverseL * inverseC) : 0;
 }
 
+/** Share the edge-alignment rule with the scope's time-base picker. */
+export function pulseTicks(pulse: { period: number; duty: number }, dt: number) {
+  const ticks = pulse.period / dt;
+  const period = Math.round(ticks);
+  const first = Math.round(ticks * pulse.duty);
+  const tolerance = 32 * Number.EPSILON * ticks;
+  if (period <= 1e9 && first >= 1 && first < period && Math.abs(ticks - period) <= tolerance &&
+      Math.abs(ticks * pulse.duty - first) <= tolerance) return { period, first };
+}
+
 function waveform(source: Part & { kind: "source" }, dt: number) {
   const { volts, pulse, generator } = source;
   if (Math.abs(volts) > 1000 || (pulse && Math.abs(pulse.low) > 1000)) {
@@ -46,15 +56,11 @@ function waveform(source: Part & { kind: "source" }, dt: number) {
   }
   if (!pulse) return () => volts;
   // Do all subsequent phase arithmetic in ticks, even for decimal periods.
-  const ticks = pulse.period / dt;
-  const period = Math.round(ticks);
-  const high = Math.round(ticks * pulse.duty);
-  const tolerance = 32 * Number.EPSILON * ticks;
-  if (period > 1e9 || high < 1 || high >= period || Math.abs(ticks - period) > tolerance ||
-      Math.abs(ticks * pulse.duty - high) > tolerance) {
+  const ticks = pulseTicks(pulse, dt);
+  if (!ticks) {
     throw new Error(`${source.id} pulse high and low times must each span whole steps, up to 10⁹ steps per period.`);
   }
-  return (tick: number) => tick % period < high ? volts : pulse.low;
+  return (tick: number) => tick % ticks.period < ticks.first ? volts : pulse.low;
 }
 
 /** Start with tick zero, or append only new samples after a pause or switch change. */
