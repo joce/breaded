@@ -175,6 +175,15 @@ async function exerciseComputer(boardIds) {
   await until(() => terminal("C1.a"), "charging capacitor example");
   fitIn(sketch, 320, 568);
   await until(() => unobscured(sketch, ".component, .terminal, .wirepath .copper"), "schematic clear of controls in portrait");
+  circuits.value = [...circuits.options].find(o => o.textContent === "RLC resonance").value;
+  circuits.form.querySelector('button[type="submit"]').click();
+  await until(() => terminal("L1.a"), "RLC resonance example");
+  const source = sketch.querySelector('[aria-label="Select V1"]');
+  const ring = source.querySelector("circle").getBoundingClientRect();
+  const frequency = [...source.querySelectorAll("text")].find(el => el.textContent === "1000Hz");
+  if (!frequency || frequency.getBoundingClientRect().right >= ring.left) {
+    throw new Error("RLC frequency label touches the source symbol");
+  }
   return { load, step, halt };
 }
 

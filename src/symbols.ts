@@ -13,7 +13,12 @@ export function microfarads(farads: number) {
 
 function valueLabel(part: Exclude<Device, IC>, vertical: boolean) {
   switch (part.kind) {
-    case "source": return part.generator ? part.generator.hz + " Hz" : part.volts + " V";
+    case "source": {
+      if (!part.generator) return part.volts + " V";
+      const hz = part.generator.hz;
+      if (vertical && hz >= 10000 && hz % 1000 === 0) return hz === 1e6 ? "1 MHz" : hz / 1000 + " kHz";
+      return hz + " Hz";
+    }
     case "inductor": return Number((part.henries * 1000).toPrecision(12)) + " mH";
     case "diode": return part.damaged ? "Open" : "Diode";
     case "npn": return part.damaged ? "Open" : "NPN";
@@ -111,6 +116,7 @@ export function symbolGlyph<M>(
 ) {
   if (part.kind === "ic") return chipGlyph(h, part, turn, selected, segments);
   const vertical = turn % 2 !== 0;
+  const roundSource = vertical && part.kind === "source" && !!(part.generator || part.pulse);
   // Keep both labels upright. On a vertical capacitor they straddle the plates.
   const { offset, nameY, valueY, maxChars } = !vertical
     ? { offset: 0, nameY: part.kind === "npn" ? (turn === 0 ? "23" : "-34") : "-31",
@@ -118,11 +124,14 @@ export function symbolGlyph<M>(
     : part.kind === "capacitor"
     ? { offset: 26, nameY: "-11", valueY: "20", maxChars: 8 }
     : { offset: 31, nameY: "-4", valueY: "13", maxChars: 6 };
-  const x = String(turn === 1 ? -offset : offset);
+  // Start at the edge of the circle and grow away from the stroke on either side.
+  const anchor = roundSource ? (turn === 1 ? "end" : "start") : "middle";
+  const x = String((turn === 1 ? -1 : 1) * (roundSource ? 25 : offset));
   const label = (text: string, y: string, color: string) => {
     const visible = text.length > maxChars ? text.slice(0, maxChars - 1) + "…" : text;
     return h.svgText.attrs({
-      x, y, fill: color, "text-anchor": "middle", "font-family": "var(--mono)",
+      x, y, fill: color, "text-anchor": anchor, "font-family": "var(--mono)",
+      ...(roundSource && visible.length >= 5 ? { textLength: "30", lengthAdjust: "spacingAndGlyphs" } : {}),
       "font-weight": "600", "font-size": vertical ? (visible.length > 5 ? "10" : "12") : "14",
     }).children(visible);
   };
@@ -130,7 +139,8 @@ export function symbolGlyph<M>(
   const compact = part.kind === "resistor" && !vertical && part.id.length + value.length <= maxChars - 1;
   return h.g.children(
     h.rect.attrs({
-      x: "-49", y: compact ? "-32" : "-47", width: "98", height: compact ? "50" : "94", rx: "10",
+      x: roundSource && turn === 1 ? "-59" : "-49", y: compact ? "-32" : "-47",
+      width: roundSource ? "108" : "98", height: compact ? "50" : "94", rx: "10",
       fill: selected ? "#dbf3e9cc" : "transparent",
       stroke: selected ? accent : "none", "stroke-width": "1.5",
     }),
