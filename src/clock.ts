@@ -5,6 +5,8 @@ import { isMemory } from "./memory.js";
 import { expandNetworks } from "./network.js";
 import { packagePins, type IC } from "./packages.js";
 
+export const invalidClockTime = "Set a 24-hour time in HH:MM:SS format, from 00:00:00 through 23:59:59.";
+
 // Keep the controls available while the learner repairs a wire.
 export function isClock({ parts }: Circuit): boolean {
   let sixties = 0, hours = 0;
@@ -77,7 +79,7 @@ export function advanceClock(circuit: Circuit, ticks: number, set?: string) {
     throw new Error("Choose a whole number of ticks from 0 through 1,000,000,000.");
   }
   if (set !== undefined && (typeof set !== "string" || !/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(set))) {
-    throw new Error("Set a 24-hour time in HH:MM:SS format, from 00:00:00 through 23:59:59.");
+    throw new Error(invalidClockTime);
   }
   const values = set?.split(":").reverse().map(Number);
   circuit = expandNetworks(circuit);

@@ -22,6 +22,7 @@ import resonance from "../examples/ac-rlc-board.breaded.json?raw";
 import dividerClock from "../examples/clock-divider-board.breaded.json?raw";
 import { computerPanel } from "./computer-panel.js";
 import { clockPanel } from "./clock-panel.js";
+import { invalidClockTime } from "./clock.js";
 
 const examples = [
   ["Count to nine", count], ["555 clock & single step", timer], ["74LS00 NAND indicator", nand],
@@ -117,6 +118,7 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
   const button = (name: string, act: Act) => h.button.on("click", act).children(name);
   const note = (message: string) => h.p.class("wiring-note").attr("role", "status").children(message);
   const placing = m.tool !== "select" && m.tool !== "pan";
+  const notice = m.notice === invalidClockTime ? "" : m.notice;
   return h.aside.class("inspector bench-panel").children(
     letters(h, report, id => {
       const item = b.parts.find(p => p.part.id === id)!;
@@ -148,7 +150,7 @@ export function benchPanel(h: H, m: Workbench, analysis: Analysis, probing: stri
         h.li.children("Select D1. Expect 9.09 mA. Remove the last jumper, check for zero current and choose Undo."),
       ),
     ),
-    m.notice || !m.saved ? note(m.notice || (m.conflict ? "A newer board is saved. Export your edits before reloading."
+    notice || !m.saved ? note(notice || (m.conflict ? "A newer board is saved. Export your edits before reloading."
       : "Your work is unsaved. Keep this tab open.")) : null,
     b.boards.length ? h.select.attr("aria-label", "Inspect item").value(selected)
       .on("input", ({ value }) => Act.Pick({ id: value })).children(
