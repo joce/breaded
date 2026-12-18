@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { frequencyResponse } from "./ac.js";
+import { frequencyLabels } from "./frequency-labels.js";
 import { Device, type Circuit } from "./circuit.js";
 import { expandNetworks } from "./network.js";
 
@@ -13,7 +14,7 @@ const State = Schema.Struct({
   open: Schema.Boolean, input: Schema.String, output: Schema.String, error: Schema.String,
   start: Schema.String, stop: Schema.String, cursor: Schema.Int,
   points: Schema.Array(Schema.Struct({
-    hz: Schema.Finite, gain: Schema.Finite, volts: Schema.Finite,
+    hz: Schema.Finite, label: Schema.String, gain: Schema.Finite, volts: Schema.Finite,
     db: Schema.NullOr(Schema.Finite), phase: Schema.NullOr(Schema.Finite),
   })),
 });
@@ -41,7 +42,11 @@ function measure(circuit: Circuit, state: State): State {
     return { ...state, points: [], error: "Choose a stop frequency higher than the start frequency." };
   }
   try {
-    return { ...state, error: "", ...frequencyResponse(circuit, state.output, start, stop, count) };
+    const response = frequencyResponse(circuit, state.output, start, stop, count);
+    const labels = frequencyLabels(response.points.map(p => p.hz));
+    if (!labels) return { ...state, points: [], error: "Widen the frequency range to distinguish all " + count + " samples." };
+    const points = response.points.map((p, i) => ({ ...p, label: labels[i]! }));
+    return { ...state, input: response.input, points, error: "" };
   } catch (error) {
     return { ...state, points: [], error: error instanceof Error ? error.message : "Sweep unavailable." };
   }
@@ -56,10 +61,10 @@ function plot(h: H, m: State) {
   const span = Math.log10(stop / start);
   // Label decades, falling back to evenly spaced samples on narrow sweeps.
   const ticks = span < 1.5
-    ? Array.from({ length: 5 }, (_, i) => Math.round(i * (count - 1) / 4)).map(i => ({ hz: points[i]!.hz, x: x(i) }))
+    ? Array.from({ length: 5 }, (_, i) => Math.round(i * (count - 1) / 4)).map(i => ({ label: points[i]!.label, x: x(i) }))
     : [start, ...Array.from({ length: 8 }, (_, i) => 10 ** (i - 1)).filter(hz =>
         Math.log10(hz / start) / span > 0.13 && Math.log10(stop / hz) / span > 0.13), stop]
-      .map(hz => ({ hz, x: String(left + width * Math.log10(hz / start) / span) }));
+      .map(hz => ({ label: frequency(hz), x: String(left + width * Math.log10(hz / start) / span) }));
   const db = points.map(p => p.db ?? 0);
   const min = Math.min(-4, ...db), max = Math.max(0, ...db);
   const spacing = (max - min) / 5;
@@ -96,7 +101,12 @@ function plot(h: H, m: State) {
   }).children(
     panel("db", 12, Math.floor(min / step) * step, Math.ceil(max / step) * step, step, "#77f2c7"),
     panel("phase", 168, -phase, phase, phase / 2, "#ffbe69"),
-    ...ticks.map(t => h.svgText.attrs({ x: t.x, y: "315", "text-anchor": "middle" }).children(frequency(t.hz))),
+    ...ticks.map(t => {
+      // Let the last long label use the plot's right margin without clipping.
+      const wide = t === ticks.at(-1) && t.label.length > 10;
+      return h.svgText.attrs({ x: wide ? String(right + 40) : t.x, y: "315",
+        "text-anchor": wide ? "end" : "middle" }).children(t.label);
+    }),
   );
 }
 
@@ -122,13 +132,13 @@ function display(h: H, circuit: Circuit, m: State) {
     m.error ? h.div.class("wiring-note").attr("role", "alert").children(m.error) : null,
     p ? h.section.class("scope-screen").children(
       h.div.class("ac-readings").children(
-        reading("Cursor", frequency(p.hz)), reading("Gain", gain + " · " + number(p.gain) + "×"),
+        reading("Cursor", p.label), reading("Gain", gain + " · " + number(p.gain) + "×"),
         reading("Phase", phase), reading(m.output + " peak", number(p.volts) + " V"),
       ),
       plot(h, m),
       h.div.class("ac-slider").children(
         h.input.attrs({ type: "range", min: "0", max: String(count - 1), step: "1", "aria-label": "Frequency cursor",
-          "aria-valuetext": frequency(p.hz) + ", gain " + gain + ", phase " + phase })
+          "aria-valuetext": p.label + ", gain " + gain + ", phase " + phase })
           .value(String(m.cursor)).on("input", ({ value }) => Action.Cursor({ index: Number(value) })),
       ),
       h.div.class("ac-caption").children("Log frequency · " + count + " samples · " + m.input + " sine · " + number(peak) + " V peak"),
