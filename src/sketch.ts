@@ -51,6 +51,7 @@ export const Action = UiSchema.TaggedEnum({
   Zoom: { delta: Schema.Finite, center: Point },
   Nudge: { delta: Point },
   Fit: { size: Point, top: Schema.Finite },
+  Reveal: { id: Schema.String, size: Point, top: Schema.Finite },
   View: { delta: Schema.Number },
   Saved: { result: Schema.Literals(["saved", "conflict", "blocked"]), text: Schema.String },
   Load: { drawing: Drawing },
@@ -258,6 +259,16 @@ function change(m: Sketch, msg: Action): Sketch {
     case "PlaceChip": return { ...idle, selected: "", tool: "ic", filing: false, custom: msg.chip };
     case "Tool": return { ...idle, tool: msg.tool, selected: "" };
     case "Locate": case "Select": return { ...idle, selected: msg.id };
+    case "Reveal": {
+      const item = d.symbols.find(s => s.part.id === msg.id);
+      if (!item) return m;
+      const pins = sides(item.part).map(side => terminal(item, side));
+      // Leave room for the title beyond the outermost IC pin and its incoming wires.
+      const span = (axis: "x" | "y") => 2 * Math.max(60, ...pins.map(p => Math.abs(p[axis] - item.at[axis]))) + 128;
+      const zoom = Math.min(Math.max(1, m.zoom), msg.size.x / span("x"), msg.size.y / span("y"));
+      return { ...idle, selected: msg.id, zoom, minimumZoom: Math.min(m.minimumZoom, zoom),
+        offset: { x: msg.size.x / 2 - item.at.x * zoom, y: msg.top + msg.size.y / 2 - item.at.y * zoom } };
+    }
     case "Cancel": return { ...idle, selected: "" };
     case "Endpoint": return m.meter.picking ? { ...idle, meter: clip(m.meter, msg.id) } : endpoint(m, msg.id);
     case "Down": {

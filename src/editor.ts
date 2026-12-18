@@ -39,6 +39,10 @@ const Measure = Command.make("MeasurePaper", { args: { delta: Action.cases.View.
   }),
 );
 
+const LocatePart = Command.make("LocatePart", { args: { id: Schema.String } }, ({ id }) =>
+  Effect.sync(() => Action.Reveal({ id, ...paperSize() })),
+);
+
 export function paperSize() {
   const area = document.getElementById("paper");
   const width = area?.clientWidth || window.innerWidth - (window.innerWidth > 780 ? 316 : 0);
@@ -116,6 +120,9 @@ export const Editor = Html.component({ name: "Schematic", props: Sketch, model: 
   update: ($, action) => {
     if (action._tag === "View") return $.run(Measure.make({ delta: action.delta }));
     const next = updateSketch($.model, action);
+    if (action._tag === "Locate" && $.model.drawing.symbols.some(s => s.part.id === action.id)) {
+      return $.set(next).run(LocatePart.make({ id: action.id }));
+    }
     if (action._tag === "Imported" || action._tag === "Locate") return $.set(next).run(Measure.make({ delta: 0 }));
     if (next.drawing === $.model.drawing || next.recovery) return next;
     const text = draftText(drawingFile(next.drawing, next.requires));

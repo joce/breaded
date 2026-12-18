@@ -137,6 +137,17 @@ async function exerciseComputer(boardIds) {
   activate("R1.a", "Enter");
   await until(() => iframe.contentDocument.querySelector(".wirepath .copper"), "completed wire");
   if (iframe.contentDocument.activeElement !== terminal("R1.a")) throw new Error("Focus moved after wiring");
+  const sketch = iframe.contentDocument;
+  const inspect = sketch.querySelector('[aria-label="Inspect element"]');
+  inspect.value = "V1";
+  inspect.dispatchEvent(new iframe.contentWindow.Event("input", { bubbles: true }));
+  await until(() => {
+    const top = sketch.querySelector(".toolstrip").getBoundingClientRect().bottom;
+    const bottom = sketch.querySelector(".paper-footer").getBoundingClientRect().top;
+    const a = terminal("V1.a").getBoundingClientRect();
+    const b = terminal("V1.b").getBoundingClientRect();
+    return b.x - a.x >= 119 && Math.abs(a.y + a.height / 2 - (top + bottom) / 2) < 1;
+  }, "inspector selection centered at a readable scale");
   return { load, step, halt };
 }
 
