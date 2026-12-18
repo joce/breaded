@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html";
+import { pulseSummary, resistorMarking } from "./component-labels.js";
 import { resistance, type Circuit, type Device, type Report } from "./circuit.js";
 import { format, instruments, scaled, troubleshooting } from "./multimeter.js";
 import { Action, type Sketch } from "./sketch.js";
@@ -183,9 +184,11 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
     ),
   );
   if (part.kind === "resistor") {
+    const marking = resistorMarking(part);
     return h.div.children(setting,
       h.details.class("tolerance").children(
-        h.summary.children("Tolerance" + (part.deviation ? " · " + Number((100 * part.deviation).toPrecision(6)) + "%" : "")),
+        h.summary.children(marking.summary),
+        h.p.children(marking.range),
         h.form.key(JSON.stringify(part)).on("submit", ({ fields }) => {
           const deviation = Number(fields.deviation) / 100;
           return Math.abs(deviation) <= 0.5 ? configure({ ...part, deviation }) : undefined;
@@ -194,7 +197,8 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
           h.button.class("primary").attr("type", "submit").children("Apply deviation"),
         ),
       ),
-      part.deviation ? h.p.children("Effective resistance · " + Number(resistance(part).toPrecision(8)) + " Ω") : null,
+      part.deviation ? h.p.children("Effective resistance · " + Number(resistance(part).toPrecision(14)) + " Ω") : null,
+      marking.outside ? h.p.attr("role", "alert").children("Outside the gold band’s ±5% tolerance.") : null,
     );
   }
   if (part.kind !== "source") return setting;
@@ -228,18 +232,22 @@ export function settings<M>(h: Html.H<M>, part: Device, circuit: Circuit, toggle
     h.button.class("wave").on("click", configure({ ...part, volts: 0,
       generator: { wave: "sine", hz: 1000, amplitude: 1 } })).children("Use function generator"),
     h.button.class("wave").on("click", configure({ ...part, pulse: { low: 0, period: 1, duty: 0.5 } })).children("Use pulse train"));
+  const ms = Number((pulse.period * 1000).toPrecision(12));
+  const percent = Number((pulse.duty * 100).toPrecision(12));
   return h.form.class("signal").key(JSON.stringify(part)).on("submit", ({ fields }) => {
-    const volts = Number(fields.high);
-    const low = Number(fields.low), period = Number(fields.period) / 1000, duty = Number(fields.duty) / 100;
+    const volts = Number(fields.first), low = Number(fields.second);
+    const period = Number(fields.period) === ms ? pulse.period : Number(fields.period) / 1000;
+    const duty = Number(fields.duty) === percent ? pulse.duty : Number(fields.duty) / 100;
     if (Number.isFinite(volts) && Number.isFinite(low) && Number.isFinite(period) && period > 0 && duty > 0 && duty < 1) {
       return configure({ ...part, volts, pulse: { low, period, duty } });
     }
   }).children(
-    h.p.children("The meter holds the input high. Use the logic analyzer for IC signals or the scope for analog pulses."),
-    field("high", "High voltage (V)", part.volts),
-    field("low", "Low voltage (V)", pulse.low),
-    field("period", "Period (ms)", Number((pulse.period * 1000).toPrecision(12)), { min: "0.000002" }),
-    field("duty", "Time high (%)", Number((pulse.duty * 100).toPrecision(12)), { min: "0.001", max: "99.999" }),
+    h.p.children("Applied pulse · " + pulseSummary(part)),
+    h.p.children("The meter holds the starting voltage. Use the logic analyzer for IC signals or the scope for analog pulses."),
+    field("first", "Starting voltage (V)", part.volts),
+    field("second", "Second voltage (V)", pulse.low),
+    field("period", "Period (ms)", ms, { min: "0.000002" }),
+    field("duty", "Time at starting voltage (%)", percent, { min: "0.001", max: "99.999" }),
     hasScope(expandNetworks(circuit).parts) && compatibleStep(circuit) === undefined ? h.p.attr("role", "alert")
       .children("No available oscilloscope scale fits all signals. Try a 20 ms period at 50% duty.") : null,
     h.div.class("row").children(

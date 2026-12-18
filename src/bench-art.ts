@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html";
+import { stripes } from "./component-labels.js";
 import type { Device } from "./circuit.js";
 import { type IC, commonAnode, displaySize, isDisplay, packagePins, partNumber } from "./packages.js";
 import { segmentDisplay } from "./segment-art.js";
@@ -51,21 +52,6 @@ export function boardFace<M>(h: Html.H<M>, id: string, split: boolean, selected:
     label(-335 + width / 2, 5, name, 13, "#fff"),
     selected ? box(-350, -210, 700, 420, "none", 13).attrs({ stroke: accent, "stroke-width": "2.5" }) : null,
   );
-}
-
-const colors = ["#272221", "#894329", "#d02221", "#f17b15", "#ffdb20",
-  "#1c874d", "#2365ba", "#813ba4", "#7c8380", "#f5f2ef"];
-const gold = "#bf9434";
-
-// Freeform values may have more precision than a four-band resistor can show.
-// Use the shortest decimal representation to avoid rounding e.g. 4.7 Ω down.
-function stripes(ohms: number) {
-  const [coefficient, exponent] = ohms.toExponential().split("e");
-  const digits = coefficient!.replace(".", "").padEnd(2, "0");
-  const power = Number(exponent) - 1;
-  if (digits.length > 2 || power < -2 || power > 9) return [];
-  const multiplier = power === -2 ? "#b7babe" : power === -1 ? gold : colors[power]!;
-  return [colors[Number(digits[0])]!, colors[Number(digits[1])]!, multiplier, gold];
 }
 
 function housing<M>(h: Html.H<M>, part: Exclude<Device, { kind: "npn" | "ic" }>, lit: boolean) {

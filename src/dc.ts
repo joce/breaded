@@ -123,7 +123,7 @@ export function overloads(parts: readonly Part[], reading: Reading) {
   });
 }
 
-/** DC holds the supply high and treats capacitors as open circuits. */
+/** DC holds pulses at their starting voltage and treats capacitors as open circuits. */
 export function solve(parts: readonly Part[], report?: (warning: Warning) => void): Reading {
   const { source, led, nets, nonlinear } = validateParts(parts);
   if (nonlinear) {

@@ -16,7 +16,8 @@ export function pinout<M>(h: Html.H<M>, part: IC, report: Report, holes?: readon
   function contact(i: number) {
     const p = pins[i]!;
     const pin = part.id + "." + p.number;
-    const volts = passive && p.role !== "nc" ? report.measurements?.volts[links?.[pin] ?? "@" + pin] : undefined;
+    // An NC pin is open inside the package but can still sit on a powered strip.
+    const volts = passive ? report.measurements?.volts[links?.[pin] ?? "@" + pin] : undefined;
     const value = p.role === "analog" ? undefined : report.logic?.pins[part.id + "." + p.number];
     const drive = report.logic?.drives?.[part.id + "." + p.number];
     const title = p.role === "analog" ? "Analog voltage" : value ? meanings[value] +
@@ -390,7 +391,7 @@ export const Analyzer = Html.component({
     h.button.on("click", Event.Open()).children("Open logic analyzer"),
     h.p.children(hasTimer(h.props.circuit)
       ? "Measure the clock or send a single pulse. The meter shows startup values."
-      : "Step through signal changes. The meter holds pulse sources high."),
+      : "Step through signal changes. The meter holds each pulse at its starting voltage."),
     h.dialog.class("scope").modal(m.open).attr("aria-label", "Logic analyzer").on("cancel", Event.Close())
       .children(m.open ? display(h, h.props.circuit, m) : null),
   ),
