@@ -96,6 +96,41 @@ export function path(drawing: Drawing, wire: Wire): readonly Point[] {
   return [position(drawing, wire.from), ...wire.bends, position(drawing, wire.to)];
 }
 
+/** A terminal can rotate to the far side of a two-lead part. Turn around
+ * its body instead of drawing a false bridge through both terminals.
+ * Keep these bends transient so rotating back restores the original route. */
+export function visiblePath(drawing: Drawing, wire: Wire): readonly Point[] {
+  const line = path(drawing, wire);
+  function escape(id: string, pin: Point, next: Point): Point[] {
+    if (!id.includes(".")) return [];
+    const partId = id.split(".")[0];
+    const owner = drawing.symbols.find(s => s.part.id === partId);
+    if (!owner || owner.part.kind === "ic" || owner.part.kind === "npn") return [];
+    const { x, y } = owner.at;
+    const ux = Math.sign(pin.x - x), uy = Math.sign(pin.y - y);
+    const dx = next.x - x, dy = next.y - y;
+    if (ux * dy !== uy * dx || ux * dx + uy * dy >= -60) return [];
+    // Use opposite sides for the two leads. The last turn sits one grid
+    // step beyond the opposite pin, unless a bend is already there.
+    const outer = Math.min(80, -(ux * dx + uy * dy));
+    const side = (along: number) => ({ x: x + ux * along - uy * 60, y: y + uy * along + ux * 60 });
+    const corner = { x: x - ux * outer, y: y - uy * outer };
+    return [side(60), side(-outer), ...(corner.x === next.x && corner.y === next.y ? [] : [corner])];
+  }
+  const first = line[0]!, last = line.at(-1)!;
+  const start = escape(wire.from, first, line[1]!);
+  const end = escape(wire.to, last, line.at(-2)!);
+  if (!start.length && !end.length) return line;
+  // Two reversed neighbors can leave less than two grid steps between
+  // their inner pins. Meet halfway instead of turning through either pin.
+  if (!wire.bends.length && start.length && end.length && Math.hypot(first.x - last.x, first.y - last.y) <= 280) {
+    const x = (first.x + last.x) / 2, y = (first.y + last.y) / 2;
+    const mid = (p: Point) => first.y === last.y ? { x, y: p.y } : { x: p.x, y };
+    return [first, start[0]!, mid(start[0]!), mid(end[0]!), end[0]!, last];
+  }
+  return [first, ...start, ...wire.bends, ...end.reverse(), last];
+}
+
 /** Only endpoint references connect. Crossings, bends and overlapping symbols never join nets. */
 export function nets(drawing: Drawing): Readonly<Record<string, string>> {
   const links = new Map<string, string[]>();
@@ -163,11 +198,13 @@ export function split(
   const index = drawing.wires.findIndex(wire => wire.id === wireId);
   const wire = drawing.wires[index];
   if (!wire) throw new Error("Unknown wire " + wireId);
-  if (!Number.isInteger(segment) || segment < 0 || segment > wire.bends.length) {
+  // Only a deliberate split materializes the derived bends on this wire.
+  const bends = visiblePath(drawing, wire).slice(1, -1);
+  if (!Number.isInteger(segment) || segment < 0 || segment > bends.length) {
     throw new Error("Invalid segment " + segment + " on " + wireId);
   }
-  const before = wire.bends.slice(0, segment);
-  const after = wire.bends.slice(segment);
+  const before = bends.slice(0, segment);
+  const after = bends.slice(segment);
   const same = (point: Point | undefined) => point?.x === at.x && point.y === at.y;
   if (same(before.at(-1))) before.pop();
   if (same(after[0])) after.shift();

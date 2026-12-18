@@ -2,7 +2,7 @@ import type { Html } from "effect/ui/html";
 import { gapRadius, hits, wireGaps } from "./wire-gaps.js";
 import { probes } from "./multimeter.js";
 import { inspect, pinsOf, sides } from "./circuit.js";
-import { type Drawing, type Point, compileDrawing, nets, path, position, terminal } from "./drawing.js";
+import { type Drawing, type Point, compileDrawing, nets, visiblePath, position, terminal } from "./drawing.js";
 import { Action, type Sketch, newPart, preview } from "./sketch.js";
 import { symbolGlyph } from "./symbols.js";
 import { wireReadings, type WireReading } from "./wire-readings.js";
@@ -74,7 +74,7 @@ function wires(h: H, m: Sketch, d: Drawing, names: Readonly<Record<string, strin
   const peak = m.voltage ? readings.reduce((v, r) => Math.max(v, Math.abs(r.volts ?? 0)), 0) : 0;
   function paint(index: number) {
     const w = d.wires[index]!;
-    const line = path(d, w);
+    const line = visiblePath(d, w);
     const { volts, amps } = readings[index] ?? { volts: null, amps: null };
     const tint = !m.voltage ? "" : volts === null ? " tinted unknown" : " tinted";
     const gap = clearance(h, d, names, line, index);
@@ -160,7 +160,7 @@ export function paper(h: H, m: Sketch) {
         probes(h, m.meter, id => {
           const wire = d.wires.find(w => w.id === id);
           if (wire) {
-            const [a, b] = path(d, wire);
+            const [a, b] = visiblePath(d, wire);
             return { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 };
           }
           return d.junctions.find(j => j.id === id)?.at ??

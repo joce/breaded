@@ -4,7 +4,7 @@ import { nets } from "./drawing.js";
 import { UiSchema } from "effect/ui";
 import { canConfigure, ChipChoice, Device, pinsOf, sides } from "./circuit.js";
 import { Meter, clip, idleMeter } from "./measure.js";
-import { Drawing, Point, blank, checkDrawing, path, remove, split, terminal } from "./drawing.js";
+import { Drawing, Point, blank, checkDrawing, visiblePath, remove, split, terminal } from "./drawing.js";
 
 const Tool = Schema.Literals(["select", "pan", "junction", "source", "resistor", "switch", "led", "capacitor", "inductor", "diode", "npn", "ic"]);
 export type Tool = typeof Tool.Type;
@@ -132,7 +132,7 @@ function crossing(d: Drawing, target: string, a: Point, b: Point, pointer: Point
   let result: Point | undefined;
   for (const w of d.wires) {
     if (w.id === target) continue;
-    const line = path(d, w);
+    const line = visiblePath(d, w);
     for (let i = 1; i < line.length; i++) {
       const start = line[i - 1]!;
       const s = minus(line[i]!, start);
@@ -160,7 +160,7 @@ function press(m: Sketch, { target, index, point }: Extract<Action, { _tag: "Dow
   const wire = d.wires.find(w => w.id === target);
   if (wire && (pending || tool === "junction")) {
     const id = nextId(d, "J");
-    const points = path(d, wire);
+    const points = visiblePath(d, wire);
     const a = points[index], b = points[index + 1];
     if (!a || !b) return { ...m, notice: "Choose a wire segment." };
     const delta = minus(b, a);
@@ -185,7 +185,7 @@ function press(m: Sketch, { target, index, point }: Extract<Action, { _tag: "Dow
     // moving things across one another never changes electrical topology.
     for (const other of hit ? d.wires : []) {
       if (other === wire) continue;
-      const line = path(d, other);
+      const line = visiblePath(d, other);
       const segment = line.findIndex((start, i) => {
         const end = line[i + 1];
         if (!end) return false;
