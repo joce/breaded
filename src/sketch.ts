@@ -1,4 +1,6 @@
 import { Schema } from "effect";
+import { hidden, wireGaps } from "./wire-gaps.js";
+import { nets } from "./drawing.js";
 import { UiSchema } from "effect/ui";
 import { canConfigure, ChipChoice, Device, pinsOf, sides } from "./circuit.js";
 import { Meter, clip, idleMeter } from "./measure.js";
@@ -126,6 +128,7 @@ function crossing(d: Drawing, target: string, a: Point, b: Point, pointer: Point
   const cross = (p: Point, q: Point) => p.x * q.y - p.y * q.x;
   const r = minus(b, a);
   let closest = 7; // half the SVG hit width
+  const names = nets(d);
   let result: Point | undefined;
   for (const w of d.wires) {
     if (w.id === target) continue;
@@ -140,6 +143,8 @@ function crossing(d: Drawing, target: string, a: Point, b: Point, pointer: Point
       if (t < 0 || t > 1 || u < 0 || u > 1) continue;
       const p = plus(a, { x: t * r.x, y: t * r.y });
       const distance = Math.hypot(p.x - pointer.x, p.y - pointer.y);
+      if (distance <= closest && (hidden(wireGaps(d, names, line, w.id), p)
+        || hidden(wireGaps(d, names, [a, b], target), p))) continue;
       if (distance <= closest) { closest = distance; result = p; }
     }
   }
@@ -170,6 +175,11 @@ function press(m: Sketch, { target, index, point }: Extract<Action, { _tag: "Dow
     if (!hit && t === 0 && index === 0) return endpoint(m, wire.from);
     if (!hit && t === 1 && index === points.length - 2) return endpoint(m, wire.to);
     const junction = hit ?? plus(a, { x: t * delta.x, y: t * delta.y });
+    const names = nets(d);
+    // A visible diagonal can still project onto a masked span after snapping.
+    if (hidden(wireGaps(d, names, points, target), junction)) {
+      return { ...m, notice: "Choose a point farther from the other junction." };
+    }
     let branched = split(d, target, index, junction, id, nextId(d, "W"));
     // Explicit Junction at a crossing joins all segments there. Merely
     // moving things across one another never changes electrical topology.
@@ -182,7 +192,9 @@ function press(m: Sketch, { target, index, point }: Extract<Action, { _tag: "Dow
         const u = minus(start, junction), v = minus(end, junction);
         return Math.abs(u.x * v.y - u.y * v.x) < 1e-8 && u.x * v.x + u.y * v.y <= 1e-8;
       });
-      if (segment >= 0) branched = split(branched, other.id, segment, junction, id, nextId(branched, "W"));
+      if (segment >= 0 && !hidden(wireGaps(d, names, line, other.id), junction)) {
+        branched = split(branched, other.id, segment, junction, id, nextId(branched, "W"));
+      }
     }
     return pending ? endpoint(m, id, branched) : commit(m, branched, id);
   }

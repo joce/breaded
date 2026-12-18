@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html";
+import { gapRadius, hits, wireGaps } from "./wire-gaps.js";
 import { probes } from "./multimeter.js";
 import { inspect, pinsOf, sides } from "./circuit.js";
 import { type Drawing, type Point, compileDrawing, nets, path, position, terminal } from "./drawing.js";
@@ -49,6 +50,25 @@ function flow(h: H, line: readonly Point[]) {
   );
 }
 
+// A junction belongs to its electrical net even if an unrelated segment
+// runs directly through it. Leave a clear gap on that segment in all modes.
+function clearance(h: H, d: Drawing, names: Readonly<Record<string, string>>, line: readonly Point[], index: number) {
+  const holes = wireGaps(d, names, line, d.wires[index]!.id);
+  if (!holes.length) return;
+  const xs = line.map(p => p.x), ys = line.map(p => p.y);
+  const x = Math.min(...xs) - 12, y = Math.min(...ys) - 12;
+  const bounds = { x: String(x), y: String(y), width: String(Math.max(...xs) - x + 12), height: String(Math.max(...ys) - y + 12) };
+  const id = "clearance-" + index;
+  return {
+    url: "url(#" + id + ")",
+    holes,
+    mask: h.mask.attrs({ id, maskUnits: "userSpaceOnUse", ...bounds }).children(
+      h.rect.attrs({ ...bounds, fill: "white" }),
+      ...holes.map(({ at }) => h.circle.attrs({ cx: String(at.x), cy: String(at.y), r: String(gapRadius), fill: "black" })),
+    ),
+  };
+}
+
 function wires(h: H, m: Sketch, d: Drawing, names: Readonly<Record<string, string>>, readings: readonly WireReading[]) {
   const active = names[m.selected];
   const peak = m.voltage ? readings.reduce((v, r) => Math.max(v, Math.abs(r.volts ?? 0)), 0) : 0;
@@ -56,16 +76,21 @@ function wires(h: H, m: Sketch, d: Drawing, names: Readonly<Record<string, strin
     const line = path(d, w);
     const { volts, amps } = readings[index] ?? { volts: null, amps: null };
     const tint = !m.voltage ? "" : volts === null ? " tinted unknown" : " tinted";
-    return h.g.class("wirepath" + tint + (active === names[w.id] ? " active" : "")).children(
+    const gap = clearance(h, d, names, line, index);
+    const strokes = [
       // The underlay makes insulated crossings distinct from junction dots.
       h.polyline.class("insulation").attrs({ points: points(line), stroke: "#eff3ef", "stroke-width": "10" }),
       h.polyline.class("copper").attrs({ points: points(line),
         stroke: !m.voltage ? "#146c57" : volts === null ? "#79877e" : potential(volts, peak) }),
       m.current && amps ? flow(h, amps < 0 ? line.toReversed() : line) : null,
-      ...line.slice(1).map((p, i) =>
+    ];
+    return h.g.class("wirepath" + tint + (active === names[w.id] ? " active" : "")).children(
+      gap?.mask ?? null,
+      ...(gap ? [h.g.attr("mask", gap.url).children(...strokes)] : strokes),
+      ...hits(line, gap?.holes).map(({ a, b, index: i }) =>
         h.line.attrs({
-          x1: String(line[i]!.x), y1: String(line[i]!.y), x2: String(p.x), y2: String(p.y),
-          stroke: "transparent", "stroke-width": "14",
+          x1: String(a.x), y1: String(a.y), x2: String(b.x), y2: String(b.y),
+          stroke: "transparent", "stroke-width": "14", "stroke-linecap": gap ? "butt" : "round",
         }).on("pointerdown", onPress(w.id, i), capture)),
       ...(m.selected === w.id ? w.bends.map((p, i) =>
         h.rect.class("bend").attrs({ x: "-5", y: "-5", width: "10", height: "10", transform: translate(p) })
